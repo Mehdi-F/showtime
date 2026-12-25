@@ -10,6 +10,7 @@ import '../l10n/localization_context.dart';
 import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
+import '../logic/rewatch.dart';
 import '../models/library_item.dart';
 import '../models/watch_list.dart';
 import '../providers/auth_provider.dart';
@@ -95,6 +96,18 @@ class _ResolvedItem {
   int get watchedEpisodesCount =>
       item.watchedEpisodes.values.where((w) => w).length;
 
+  /// Complete rewatches of a series, 0 for a movie.
+  late final int rewatches = item.type == 'tv' ? fullRewatches(item) : 0;
+
+  bool get isRewatched =>
+      rewatches > 0 && (isWatched || item.completedRewatches > 0);
+
+  /// Minutes spent rewatching, on top of the first viewing.
+  int get rewatchMinutes => item.type == 'movie'
+      ? item.movieRewatchCount * runtimeMinutes
+      : item.episodeRewatchCounts.values.fold<int>(0, (sum, n) => sum + n) *
+            runtimeMinutes;
+
   /// A movie is "watched" via its own flag; a series is "watched" once every
   /// released episode has been checked off.
   bool get isWatched => item.type == 'movie'
@@ -116,6 +129,7 @@ class _ResolvedItem {
 class _SortedLists {
   final List<_ResolvedItem> series;
   final List<_ResolvedItem> seriesFav;
+  final List<_ResolvedItem> rewatched;
   final List<_ResolvedItem> films;
   final List<_ResolvedItem> filmsFav;
   final List<_ResolvedItem> allSeries;
@@ -126,6 +140,7 @@ class _SortedLists {
   const _SortedLists({
     required this.series,
     required this.seriesFav,
+    required this.rewatched,
     required this.films,
     required this.filmsFav,
     required this.allSeries,
@@ -137,6 +152,7 @@ class _SortedLists {
   const _SortedLists.empty()
     : series = const [],
       seriesFav = const [],
+      rewatched = const [],
       films = const [],
       filmsFav = const [],
       allSeries = const [],
@@ -159,6 +175,7 @@ class _ProfileStatsSnapshot {
   final int episodesWatched;
   final int seriesMinutes;
   final int filmsMinutes;
+  final int rewatchMinutes; // already included in the two above
   final String? bannerBackdrop;
 
   const _ProfileStatsSnapshot({
@@ -167,6 +184,7 @@ class _ProfileStatsSnapshot {
     required this.episodesWatched,
     required this.seriesMinutes,
     required this.filmsMinutes,
+    required this.rewatchMinutes,
     required this.bannerBackdrop,
   });
 
@@ -176,6 +194,7 @@ class _ProfileStatsSnapshot {
       episodesWatched = 0,
       seriesMinutes = 0,
       filmsMinutes = 0,
+      rewatchMinutes = 0,
       bannerBackdrop = null;
 
   Map<String, dynamic> toJson() => {
@@ -184,6 +203,7 @@ class _ProfileStatsSnapshot {
     'episodesWatched': episodesWatched,
     'seriesMinutes': seriesMinutes,
     'filmsMinutes': filmsMinutes,
+    'rewatchMinutes': rewatchMinutes,
     'bannerBackdrop': bannerBackdrop,
   };
 
@@ -194,8 +214,19 @@ class _ProfileStatsSnapshot {
         episodesWatched: json['episodesWatched'] as int? ?? 0,
         seriesMinutes: json['seriesMinutes'] as int? ?? 0,
         filmsMinutes: json['filmsMinutes'] as int? ?? 0,
+        rewatchMinutes: json['rewatchMinutes'] as int? ?? 0,
         bannerBackdrop: json['bannerBackdrop'] as String?,
       );
+}
+
+/// "2 mois 4 j 6 h", without the units that are at zero.
+String _shortWatchTime(BuildContext context, int minutes) {
+  final time = WatchTime(minutes);
+  return [
+    if (time.months > 0) '${time.months} ${context.tr('time.shortMonths')}',
+    if (time.days > 0) '${time.days} ${context.tr('time.shortDays')}',
+    if (time.hours > 0) '${time.hours} ${context.tr('time.shortHours')}',
+  ].join(' ');
 }
 
 _ProfileStatsSnapshot _computeStatsSnapshot(List<_ResolvedItem> resolved) {
@@ -207,11 +238,13 @@ _ProfileStatsSnapshot _computeStatsSnapshot(List<_ResolvedItem> resolved) {
   );
   final seriesMinutes = series.fold<int>(
     0,
-    (sum, r) => sum + r.watchedEpisodesCount * r.runtimeMinutes,
+    (sum, r) =>
+        sum + r.watchedEpisodesCount * r.runtimeMinutes + r.rewatchMinutes,
   );
   final filmsMinutes = films.fold<int>(
     0,
-    (sum, r) => sum + (r.item.watched ? r.runtimeMinutes : 0),
+    (sum, r) =>
+        sum + (r.item.watched ? r.runtimeMinutes + r.rewatchMinutes : 0),
   );
   String? bannerBackdrop;
   if (resolved.isNotEmpty) {
@@ -226,6 +259,10 @@ _ProfileStatsSnapshot _computeStatsSnapshot(List<_ResolvedItem> resolved) {
     episodesWatched: episodesWatched,
     seriesMinutes: seriesMinutes,
     filmsMinutes: filmsMinutes,
+    rewatchMinutes: [
+      ...series,
+      ...films.where((r) => r.item.watched),
+    ].fold<int>(0, (sum, r) => sum + r.rewatchMinutes),
     bannerBackdrop: bannerBackdrop,
   );
 }
@@ -557,6 +594,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     return _SortedLists(
       series: series,
       seriesFav: seriesFav,
+      rewatched: series.where((r) => r.isRewatched).toList(),
       films: films,
       filmsFav: filmsFav,
       allSeries: allSeries,
@@ -587,6 +625,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
     final series = _sortedLists.series;
     final seriesFav = _sortedLists.seriesFav;
+    final rewatched = _sortedLists.rewatched;
     final films = _sortedLists.films;
     final filmsFav = _sortedLists.filmsFav;
     final allSeries = _sortedLists.allSeries;
@@ -717,6 +756,37 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 ),
               ),
             ),
+            if (statsSnapshot.rewatchMinutes >= 60)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.replay,
+                      size: 14,
+                      color: context.colorTextSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        context
+                            .tr('rewatch.includedTime')
+                            .replaceAll(
+                              '{time}',
+                              _shortWatchTime(
+                                context,
+                                statsSnapshot.rewatchMinutes,
+                              ),
+                            ),
+                        style: TextStyle(
+                          color: context.colorTextSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 12),
             const Divider(height: 33, indent: 16, endIndent: 16),
             _SectionHeader(title: context.tr('profile.lists')),
@@ -752,6 +822,11 @@ class _ProfileBodyState extends State<_ProfileBody> {
               items: seriesFav,
               allItems: allSeriesFav,
               showHeart: true,
+            ),
+            _CarouselSection(
+              title: context.tr('profile.seriesRewatched'),
+              items: rewatched,
+              showTimesWatched: true,
             ),
             _CarouselSection(
               title: context.tr('profile.films'),
@@ -1293,11 +1368,43 @@ class _ListCard extends StatelessWidget {
   }
 }
 
+class _TimesWatchedBadge extends StatelessWidget {
+  final int times;
+
+  const _TimesWatchedBadge({required this.times});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: context
+          .tr('rewatch.timesWatched')
+          .replaceAll('{n}', '$times'),
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.accent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          '×$times',
+          style: const TextStyle(
+            color: Colors.black,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CarouselSection extends StatelessWidget {
   final String title;
   final List<_ResolvedItem> items;
   final List<_ResolvedItem>? allItems;
   final bool showHeart;
+  final bool showTimesWatched;
   final bool readOnly;
 
   const _CarouselSection({
@@ -1306,6 +1413,7 @@ class _CarouselSection extends StatelessWidget {
     required this.items,
     this.allItems,
     this.showHeart = false,
+    this.showTimesWatched = false,
     this.readOnly = false,
   });
 
@@ -1398,23 +1506,36 @@ class _CarouselSection extends StatelessWidget {
                     width: 90,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: resolved.posterPath != null
-                          ? CachedNetworkImage(
-                              imageUrl:
-                                  '${TmdbConfig.imageBaseUrlSmall}${resolved.posterPath}',
-                              fit: BoxFit.cover,
-                              height: 130,
-                              width: 90,
-                            )
-                          : Container(
-                              color: context.colorSurfaceVariant,
-                              height: 130,
-                              width: 90,
-                              child: Icon(
-                                Icons.tv,
-                                color: context.colorTextSecondary,
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          resolved.posterPath != null
+                              ? CachedNetworkImage(
+                                  imageUrl:
+                                      '${TmdbConfig.imageBaseUrlSmall}${resolved.posterPath}',
+                                  fit: BoxFit.cover,
+                                  height: 130,
+                                  width: 90,
+                                )
+                              : Container(
+                                  color: context.colorSurfaceVariant,
+                                  height: 130,
+                                  width: 90,
+                                  child: Icon(
+                                    Icons.tv,
+                                    color: context.colorTextSecondary,
+                                  ),
+                                ),
+                          if (showTimesWatched)
+                            Positioned(
+                              top: 6,
+                              right: 6,
+                              child: _TimesWatchedBadge(
+                                times: resolved.rewatches + 1,
                               ),
                             ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

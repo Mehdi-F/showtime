@@ -5,7 +5,7 @@ name: Screens
 on:
   workflow_dispatch:
   push:
-    branches: [polish]
+    branches: [polish, revisionnage]
 
 permissions:
   contents: read

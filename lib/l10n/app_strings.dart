@@ -73,6 +73,35 @@ class AppStrings {
       'series.trackShow': 'Ajoutez une série depuis Explorer pour la voir ici.',
       'series.upcomingEmpty': 'Aucun épisode prévu pour le moment.',
 
+      // Rewatch
+      'rewatch.section': 'EN REVISIONNAGE',
+      'rewatch.nth': '{n}e visionnage',
+      'rewatch.label': 'Revisionnage',
+      'rewatch.newEpisode': 'NOUVEL ÉPISODE',
+      'rewatch.start': 'Revoir la série',
+      'rewatch.startFrom': 'Revoir la série depuis…',
+      'rewatch.fromStart': 'Le début',
+      'rewatch.progress': '{done} épisodes revus sur {total}',
+      'rewatch.suggest': 'Tu revois cette série ?',
+      'rewatch.follow': 'SUIVRE',
+      'rewatch.stop': 'Arrêter',
+      'rewatch.stopTitle': 'Arrêter le revisionnage ?',
+      'rewatch.stopBody': 'Les épisodes déjà revus restent comptés. Ta progression normale ne change pas.',
+      'rewatch.keepGoing': 'Continuer',
+      'rewatch.previousTitle': 'Marquer les épisodes précédents ?',
+      'rewatch.previousBody': 'Veux-tu aussi marquer comme revus les épisodes précédents de la saison ?',
+      'rewatch.uncheckSeasonTitle': 'Décocher la saison ?',
+      'rewatch.uncheckSeasonBody': 'Ses épisodes repasseront dans « à revoir ».',
+      'rewatch.uncheck': 'Décocher',
+      'rewatch.checkAllTitle': 'Tout marquer comme revu ?',
+      'rewatch.checkAllBody': 'Il reste {n} épisodes à revoir. Le revisionnage sera terminé.',
+      'rewatch.checkAll': 'Tout marquer',
+      'rewatch.finished': 'Revisionnage terminé !',
+      'rewatch.timesWatched': 'Vue {n} fois',
+      'rewatch.saveFailed': 'Échec de la sauvegarde. Réessaie.',
+      'rewatch.includedTime': 'Dont {time} de revisionnage',
+      'profile.seriesRewatched': 'Séries revues',
+
       // Films
       'films.toWatch': 'À VOIR',
       'films.nothingToWatch': 'Aucun titre ne correspond à ce filtre.',
@@ -248,6 +277,9 @@ class AppStrings {
       'time.hours': 'HEURES',
       'time.months': 'MOIS',
       'time.day': 'JOUR',
+      'time.shortMonths': 'mois',
+      'time.shortDays': 'j',
+      'time.shortHours': 'h',
 
       // Days
       'day.yesterday': 'HIER',
@@ -291,6 +323,7 @@ class AppStrings {
       'badge.premiere': 'PREMIERE',
       'badge.aired': 'DIFFUSÉ',
       'badge.mostRecent': 'PLUS RÉCENT',
+      'badge.rewatched': 'REVU',
 
       // Detail screens
       'detail.about': 'À propos',
@@ -380,6 +413,35 @@ class AppStrings {
       'series.allCaughtUp': 'All caught up.',
       'series.trackShow': 'Track a show from Explorer to see it here.',
       'series.upcomingEmpty': 'No upcoming episodes scheduled.',
+
+      // Rewatch
+      'rewatch.section': 'REWATCHING',
+      'rewatch.nth': 'Viewing no. {n}',
+      'rewatch.label': 'Rewatch',
+      'rewatch.newEpisode': 'NEW EPISODE',
+      'rewatch.start': 'Rewatch the series',
+      'rewatch.startFrom': 'Rewatch the series from…',
+      'rewatch.fromStart': 'The beginning',
+      'rewatch.progress': '{done} of {total} episodes rewatched',
+      'rewatch.suggest': 'Rewatching this series?',
+      'rewatch.follow': 'TRACK IT',
+      'rewatch.stop': 'Stop',
+      'rewatch.stopTitle': 'Stop this rewatch?',
+      'rewatch.stopBody': 'Episodes already rewatched stay counted. Your normal progress does not change.',
+      'rewatch.keepGoing': 'Keep going',
+      'rewatch.previousTitle': 'Mark previous episodes?',
+      'rewatch.previousBody': 'Also mark the previous episodes of this season as rewatched?',
+      'rewatch.uncheckSeasonTitle': 'Uncheck the season?',
+      'rewatch.uncheckSeasonBody': 'Its episodes will go back to your rewatch list.',
+      'rewatch.uncheck': 'Uncheck',
+      'rewatch.checkAllTitle': 'Mark everything as rewatched?',
+      'rewatch.checkAllBody': '{n} episodes left. This will finish the rewatch.',
+      'rewatch.checkAll': 'Mark all',
+      'rewatch.finished': 'Rewatch complete!',
+      'rewatch.timesWatched': 'Watched {n} times',
+      'rewatch.saveFailed': 'Could not save. Try again.',
+      'rewatch.includedTime': 'Including {time} of rewatching',
+      'profile.seriesRewatched': 'Rewatched series',
 
       // Films
       'films.toWatch': 'TO WATCH',
@@ -556,6 +618,9 @@ class AppStrings {
       'time.hours': 'HOURS',
       'time.months': 'MONTHS',
       'time.day': 'DAY',
+      'time.shortMonths': 'mo',
+      'time.shortDays': 'd',
+      'time.shortHours': 'h',
 
       // Days
       'day.yesterday': 'YESTERDAY',
@@ -599,6 +664,7 @@ class AppStrings {
       'badge.premiere': 'PREMIERE',
       'badge.aired': 'AIRED',
       'badge.mostRecent': 'MOST RECENT',
+      'badge.rewatched': 'REWATCHED',
 
       // Detail screens
       'detail.about': 'About',

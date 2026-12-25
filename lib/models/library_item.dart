@@ -1,4 +1,5 @@
 import '../utils/date_utils.dart';
+import 'rewatch_run.dart';
 
 class LibraryItem {
   final String docId;
@@ -17,6 +18,8 @@ class LibraryItem {
   final Map<String, DateTime> episodeWatchedAt; // tv only, key = "s{season}e{episode}"
   final int movieRewatchCount; // movie only
   final bool notificationsEnabled; // tv only, reminder the evening before next episode airs
+  final RewatchRun? rewatch; // tv only, the rewatch in progress, if any
+  final int completedRewatches; // tv only, see fullRewatches() for the number to show
 
   LibraryItem({
     required this.docId,
@@ -35,6 +38,8 @@ class LibraryItem {
     this.episodeWatchedAt = const {},
     this.movieRewatchCount = 0,
     this.notificationsEnabled = false,
+    this.rewatch,
+    this.completedRewatches = 0,
   });
 
   LibraryItem copyWith({bool? skipGapPrompt, bool? notificationsEnabled}) => LibraryItem(
@@ -54,6 +59,8 @@ class LibraryItem {
         episodeWatchedAt: episodeWatchedAt,
         movieRewatchCount: movieRewatchCount,
         notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+        rewatch: rewatch,
+        completedRewatches: completedRewatches,
       );
 
   static String buildDocId({required int tmdbId, required String type}) => '${type}_$tmdbId';
@@ -81,6 +88,8 @@ class LibraryItem {
         }),
         movieRewatchCount: (map['movieRewatchCount'] as num?)?.toInt() ?? 0,
         notificationsEnabled: map['notificationsEnabled'] as bool? ?? false,
+        rewatch: RewatchRun.tryParse(map['rewatch']),
+        completedRewatches: (map['completedRewatches'] as num?)?.toInt() ?? 0,
       );
     } catch (e) {
       throw FormatException('Invalid library item format for docId=$docId: $e');
@@ -103,5 +112,7 @@ class LibraryItem {
         'episodeWatchedAt': episodeWatchedAt.map((k, v) => MapEntry(k, v.toIso8601String())),
         'movieRewatchCount': movieRewatchCount,
         'notificationsEnabled': notificationsEnabled,
+        if (rewatch != null) 'rewatch': rewatch!.toMap(),
+        if (completedRewatches > 0) 'completedRewatches': completedRewatches,
       };
 }

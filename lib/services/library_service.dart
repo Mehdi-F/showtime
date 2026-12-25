@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../logic/rewatch.dart';
 import '../models/library_item.dart';
+import '../models/rewatch_run.dart';
 
 class LibraryService {
   final FirebaseFirestore _firestore;
@@ -127,12 +129,55 @@ class LibraryService {
   }) {
     final docId = LibraryItem.buildDocId(tmdbId: tmdbId, type: 'tv');
     final now = DateTime.now().toIso8601String();
-    final updates = <String, dynamic>{
-      for (final key in episodeKeys) 'episodeRewatchCounts.$key': FieldValue.increment(1),
-      for (final key in episodeKeys) 'episodeWatchedAt.$key': now,
-      'lastActivityAt': now,
-    };
-    return _libraryRef(uid).doc(docId).update(updates);
+    // Firestore refuses more than 500 increments on one document at once, so
+    // "+1 Revue" on a very long series is sent in several writes.
+    final batches = <Future<void>>[];
+    for (var i = 0; i < episodeKeys.length; i += 400) {
+      final chunk = episodeKeys.skip(i).take(400);
+      batches.add(_libraryRef(uid).doc(docId).update({
+        for (final key in chunk) 'episodeRewatchCounts.$key': FieldValue.increment(1),
+        for (final key in chunk) 'episodeWatchedAt.$key': now,
+        'lastActivityAt': now,
+      }));
+    }
+    return Future.wait(batches);
+  }
+
+  /// Starts tracking a rewatch (replacing any previous one).
+  Future<void> startRewatch({
+    required String uid,
+    required int tmdbId,
+    required RewatchRun run,
+  }) {
+    final docId = LibraryItem.buildDocId(tmdbId: tmdbId, type: 'tv');
+    return _libraryRef(uid).doc(docId).update({
+      'rewatch': run.toMap(),
+      'lastActivityAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Saves the result of ticking or unticking episodes in a rewatch.
+  Future<void> applyRewatchChange({
+    required String uid,
+    required int tmdbId,
+    required RewatchChange change,
+  }) {
+    final docId = LibraryItem.buildDocId(tmdbId: tmdbId, type: 'tv');
+    return _libraryRef(uid).doc(docId).update({
+      'rewatch': change.run?.toMap() ?? FieldValue.delete(),
+      for (final e in change.counts.entries)
+        'episodeRewatchCounts.${e.key}': e.value > 0 ? e.value : FieldValue.delete(),
+      for (final e in change.watchedAt.entries)
+        'episodeWatchedAt.${e.key}': e.value?.toIso8601String() ?? FieldValue.delete(),
+      if (change.completedRewatches != null) 'completedRewatches': change.completedRewatches,
+      'lastActivityAt': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// Stops a rewatch. Episodes already rewatched keep their count.
+  Future<void> stopRewatch({required String uid, required int tmdbId}) {
+    final docId = LibraryItem.buildDocId(tmdbId: tmdbId, type: 'tv');
+    return _libraryRef(uid).doc(docId).update({'rewatch': FieldValue.delete()});
   }
 
   /// Resets the rewatch counters for the given episodes back to zero (i.e.
@@ -142,10 +187,12 @@ class LibraryService {
     required String uid,
     required int tmdbId,
     required List<String> episodeKeys,
+    bool wholeSeries = false,
   }) {
     final docId = LibraryItem.buildDocId(tmdbId: tmdbId, type: 'tv');
     final updates = <String, dynamic>{
       for (final key in episodeKeys) 'episodeRewatchCounts.$key': FieldValue.delete(),
+      if (wholeSeries) 'completedRewatches': FieldValue.delete(),
     };
     return _libraryRef(uid).doc(docId).update(updates);
   }

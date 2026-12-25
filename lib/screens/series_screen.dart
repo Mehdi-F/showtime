@@ -9,6 +9,7 @@ import '../utils/concurrency.dart';
 import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
+import '../logic/rewatch.dart';
 import '../logic/up_next.dart';
 import '../models/library_item.dart';
 import '../models/tmdb_models.dart';
@@ -17,10 +18,12 @@ import '../providers/library_provider.dart';
 import '../services/library_service.dart';
 import '../services/tmdb_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/animated_progress_bar.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/episode_detail_sheet.dart';
 import '../widgets/fade_in_entry.dart';
 import '../widgets/poster_hero_tag.dart';
+import '../widgets/rewatch_widgets.dart';
 import '../widgets/round_check.dart';
 import '../widgets/scrollable_center.dart';
 import '../widgets/skeletons.dart';
@@ -54,6 +57,9 @@ class _ShowEpisodesData {
   final bool isCancelled;
   final List<EpisodeRef> allEpisodes;
 
+  /// Next episode of the rewatch in progress, if there is one.
+  final EpisodeRef? nextRewatch;
+
   _ShowEpisodesData({
     required this.item,
     required this.showTitle,
@@ -64,10 +70,32 @@ class _ShowEpisodesData {
     required this.isEnded,
     required this.isCancelled,
     required this.allEpisodes,
+    this.nextRewatch,
   });
 
   int get watchedEpisodesCount =>
       item.watchedEpisodes.values.where((w) => w).length;
+
+  double get rewatchRatio {
+    final run = item.rewatch;
+    if (run == null) return 0;
+    final total = run.done.length + run.left.length;
+    return total == 0 ? 0 : run.done.length / total;
+  }
+
+  String get rewatchCount {
+    final run = item.rewatch;
+    return run == null ? '' : '${run.done.length}/${run.done.length + run.left.length}';
+  }
+
+  /// See [showsNewEpisodeDuring]: while a show is being rewatched, only a
+  /// newly released episode brings it back among the shows to continue.
+  bool get showsNextEpisode {
+    final next = nextEpisode;
+    if (next == null) return false;
+    final run = nextRewatch == null ? null : item.rewatch;
+    return run == null || showsNewEpisodeDuring(run, next);
+  }
 }
 
 class _HistoryEntry {
@@ -236,6 +264,13 @@ class _SeriesScreenState extends State<SeriesScreen>
       isEnded: details.isEnded,
       isCancelled: details.isCancelled,
       allEpisodes: allEpisodes,
+      nextRewatch: item.rewatch == null
+          ? null
+          : remainingRewatch(
+              run: item.rewatch!,
+              episodesInOrder: allEpisodes,
+              watchedEpisodes: item.watchedEpisodes,
+            ).firstOrNull,
     );
   }
 
@@ -353,11 +388,15 @@ class _ToWatchTabState extends State<_ToWatchTab> {
       return _sortedCache!;
     }
     final sorted = widget.tvItems.toList();
-    sorted.sort(
-      (a, b) => (b.lastActivityAt ?? b.addedAt).compareTo(
+    sorted.sort((a, b) {
+      // Rewatches first, so they're always within the first page.
+      if ((a.rewatch == null) != (b.rewatch == null)) {
+        return a.rewatch == null ? 1 : -1;
+      }
+      return (b.lastActivityAt ?? b.addedAt).compareTo(
         a.lastActivityAt ?? a.addedAt,
-      ),
-    );
+      );
+    });
     _sortedCacheSource = widget.tvItems;
     return _sortedCache = sorted;
   }
@@ -575,6 +614,55 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     );
   }
 
+  /// Ticks (or unticks) an episode of the rewatch in progress. Works from
+  /// the latest saved state: the episode sheet can stay open across several
+  /// ticks, long after [d] was built.
+  Future<void> _setRewatched(
+    BuildContext context,
+    _ShowEpisodesData d,
+    EpisodeRef ep,
+    bool rewatched,
+  ) async {
+    final item = widget.tvItems.where((i) => i.tmdbId == d.item.tmdbId).firstOrNull ?? d.item;
+    final run = item.rewatch;
+    if (run == null || !run.covers(ep.key)) return;
+    final change = rewatched
+        ? tickRewatch(
+            run: run,
+            keys: [ep.key],
+            episodesInOrder: d.allEpisodes,
+            watchedEpisodes: item.watchedEpisodes,
+            counts: item.episodeRewatchCounts,
+            watchedAt: item.episodeWatchedAt,
+            completedRewatches: item.completedRewatches,
+            now: DateTime.now(),
+          )
+        : untickRewatch(run: run, keys: [ep.key], counts: item.episodeRewatchCounts);
+    if (change.counts.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr('rewatch.saveFailed');
+    if (change.finished) {
+      final times = change.completedRewatches;
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          times == null
+              ? '${d.showTitle} : ${context.tr('rewatch.finished')}'
+              : '${d.showTitle} : ${context.tr('rewatch.finished')} '
+                  '${context.tr('rewatch.timesWatched').replaceAll('{n}', '${times + 1}')}.',
+        ),
+      ));
+    }
+    try {
+      await context.read<LibraryService>().applyRewatchChange(
+        uid: context.read<AuthProvider>().user!.uid,
+        tmdbId: item.tmdbId,
+        change: change,
+      );
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -612,10 +700,12 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     for (final d in data) {
       if (d.watchedEpisodesCount == 0) {
         notStarted.add(d);
-      } else if (d.nextEpisode != null) {
+      } else if (d.showsNextEpisode) {
         withNext.add(d);
       }
     }
+    // Already ordered by last activity.
+    final rewatching = data.where((d) => d.nextRewatch != null).toList();
 
     final active = <_ShowEpisodesData>[];
     final stale = <_ShowEpisodesData>[];
@@ -642,6 +732,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     final hasAnyHistory = _historySkeleton().isNotEmpty;
     if (!hasAnyHistory &&
         active.isEmpty &&
+        rewatching.isEmpty &&
         stale.isEmpty &&
         notStarted.isEmpty) {
       return ScrollableCenter(
@@ -654,14 +745,15 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
     return AnimatedViewSwitcher(
       child: widget.viewMode == _ViewMode.list
-          ? _buildListView(context, active, notStarted, stale)
-          : _buildGridView(context, active, notStarted, stale),
+          ? _buildListView(context, active, rewatching, notStarted, stale)
+          : _buildGridView(context, active, rewatching, notStarted, stale),
     );
   }
 
   Widget _buildListView(
     BuildContext context,
     List<_ShowEpisodesData> active,
+    List<_ShowEpisodesData> rewatching,
     List<_ShowEpisodesData> notStarted,
     List<_ShowEpisodesData> stale,
   ) {
@@ -683,6 +775,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
           _historyLoadMoreRow(context),
         if (history.isNotEmpty) ..._historyEntryWidgets(context, history),
         if (active.isNotEmpty) ..._activeSection(context, active),
+        if (rewatching.isNotEmpty) ..._rewatchSection(context, rewatching),
         // Stale before not-started: a show you already began and dropped is
         // a more likely next pick than one you never opened.
         if (stale.isNotEmpty) ..._staleSection(context, stale),
@@ -750,6 +843,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
   Widget _buildGridView(
     BuildContext context,
     List<_ShowEpisodesData> active,
+    List<_ShowEpisodesData> rewatching,
     List<_ShowEpisodesData> notStarted,
     List<_ShowEpisodesData> stale,
   ) {
@@ -761,6 +855,13 @@ class _ToWatchTabState extends State<_ToWatchTab> {
       children: [
         if (active.isNotEmpty)
           _buildCardSection(context, context.tr('series.toWatch'), active),
+        if (rewatching.isNotEmpty)
+          _buildCardSection(
+            context,
+            context.tr('rewatch.section'),
+            rewatching,
+            rewatch: true,
+          ),
         // Same order as the list view: stale before never-started.
         if (stale.isNotEmpty)
           _buildCardSection(context, context.tr('series.notWatching'), stale),
@@ -778,8 +879,9 @@ class _ToWatchTabState extends State<_ToWatchTab> {
   Widget _buildCardSection(
     BuildContext context,
     String label,
-    List<_ShowEpisodesData> rows,
-  ) {
+    List<_ShowEpisodesData> rows, {
+    bool rewatch = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -798,11 +900,17 @@ class _ToWatchTabState extends State<_ToWatchTab> {
             itemCount: rows.length,
             itemBuilder: (context, index) {
               final d = rows[index];
-              final info = _progressInfo(d);
+              final info = rewatch
+                  ? _ProgressInfo(d.rewatchRatio, AppColors.accent)
+                  : _progressInfo(d);
               return FadeInEntry(
                 index: index,
                 child: _SeriesProgressCard(
-                  heroTag: posterHeroTag('tv', d.item.tmdbId),
+                  // A show can be in two sections at once (new episode out
+                  // during a rewatch): only one of them may own the Hero.
+                  heroTag: rewatch && d.showsNextEpisode
+                      ? null
+                      : posterHeroTag('tv', d.item.tmdbId),
                   posterPath: d.posterPath,
                   progress: info?.ratio,
                   barColor: info?.color,
@@ -854,6 +962,23 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     );
   }
 
+  void _openRewatchSheet(
+    BuildContext context,
+    _ShowEpisodesData d,
+    EpisodeRef ep,
+  ) {
+    final run = d.item.rewatch!;
+    final episodes = d.allEpisodes.where((e) => run.covers(e.key)).toList();
+    final initialIndex = episodes.indexWhere((e) => e.key == ep.key);
+    showEpisodeDetailSheet(
+      context,
+      episodes: episodes,
+      initialIndex: initialIndex < 0 ? 0 : initialIndex,
+      watchedMap: {for (final e in episodes) e.key: run.isDone(e.key)},
+      onToggleWatched: (episode, newValue) => _setRewatched(context, d, episode, newValue),
+    );
+  }
+
   List<Widget> _historyEntryWidgets(
     BuildContext context,
     List<_HistoryEntry> entries,
@@ -872,13 +997,20 @@ class _ToWatchTabState extends State<_ToWatchTab> {
             episodeTitle: ep.name,
             watched: true,
             dimmed: true,
-            onToggleWatched: () => _toggleEpisode(
-              context,
-              d.item,
-              ep.seasonNumber,
-              ep.episodeNumber,
-              false,
-            ),
+            badgeLabels: (d.item.episodeRewatchCounts[ep.key] ?? 0) > 0
+                ? [context.tr('badge.rewatched')]
+                : const [],
+            // Unticking an episode of the current rewatch undoes the
+            // rewatch, not the first viewing.
+            onToggleWatched: () => (d.item.rewatch?.isDone(ep.key) ?? false)
+                ? _setRewatched(context, d, ep, false)
+                : _toggleEpisode(
+                    context,
+                    d.item,
+                    ep.seasonNumber,
+                    ep.episodeNumber,
+                    false,
+                  ),
             onTapShow: () => Navigator.of(context).push(
               appRoute(builder: (_) => ShowDetailScreen(libraryItem: d.item)),
             ),
@@ -900,6 +1032,34 @@ class _ToWatchTabState extends State<_ToWatchTab> {
           context,
           rows[i],
           showMostRecentBadge: i == 0 && rows[i].nextEpisode!.airDate != null,
+        ),
+    ];
+  }
+
+  List<Widget> _rewatchSection(
+    BuildContext context,
+    List<_ShowEpisodesData> rows,
+  ) {
+    return [
+      _sectionHeader(context.tr('rewatch.section')),
+      for (final d in rows)
+        _EpisodeCard(
+          posterPath: d.posterPath,
+          showTitle: d.showTitle,
+          seasonNumber: d.nextRewatch!.seasonNumber,
+          episodeNumber: d.nextRewatch!.episodeNumber,
+          episodeTitle: d.nextRewatch!.name,
+          watched: false,
+          badgeLabels: [
+            rewatchTitle(context, d.item.rewatch!, fullRewatches(d.item)).toUpperCase(),
+          ],
+          progress: d.rewatchRatio,
+          progressLabel: d.rewatchCount,
+          onToggleWatched: () => _setRewatched(context, d, d.nextRewatch!, true),
+          onTapShow: () => Navigator.of(context).push(
+            appRoute(builder: (_) => ShowDetailScreen(libraryItem: d.item)),
+          ),
+          onTapCard: () => _openRewatchSheet(context, d, d.nextRewatch!),
         ),
     ];
   }
@@ -1443,6 +1603,9 @@ class _EpisodeCard extends StatelessWidget {
   final List<String> badgeLabels;
   final bool watched;
   final bool dimmed;
+  // Rewatch progress, drawn next to the badge.
+  final double? progress;
+  final String? progressLabel;
   final VoidCallback onToggleWatched;
   final VoidCallback onTapShow;
   final VoidCallback? onTapCard;
@@ -1457,6 +1620,8 @@ class _EpisodeCard extends StatelessWidget {
     this.badgeLabels = const [],
     required this.watched,
     this.dimmed = false,
+    this.progress,
+    this.progressLabel,
     required this.onToggleWatched,
     required this.onTapShow,
     this.onTapCard,
@@ -1610,7 +1775,40 @@ class _EpisodeCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: titleColor),
                   ),
-                  if (badgeLabels.isNotEmpty)
+                  if (progress != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          for (final label in badgeLabels) ...[
+                            _buildBadge(context, label),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: AnimatedProgressBar(
+                                value: progress!,
+                                color: AppColors.accent,
+                                backgroundColor: context.colorSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          if (progressLabel != null) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              progressLabel!,
+                              style: TextStyle(
+                                color: context.colorTextSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    )
+                  else if (badgeLabels.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Wrap(

@@ -20,10 +20,14 @@ class CompletionCelebration extends StatelessWidget {
   /// check mark when TMDB has no poster for the title.
   final String? posterPath;
 
+  /// Defaults to "Série terminée !".
+  final String? label;
+
   const CompletionCelebration({
     super.key,
     required this.controller,
     this.posterPath,
+    this.label,
   });
 
   static final List<_Particle> _particles = _buildParticles();
@@ -163,7 +167,7 @@ class CompletionCelebration extends StatelessWidget {
                                 vertical: 9,
                               ),
                               child: Text(
-                                context.tr('celebrate.seriesCompleted'),
+                                label ?? context.tr('celebrate.seriesCompleted'),
                                 style: const TextStyle(
                                   color: Colors.black,
                                   fontWeight: FontWeight.w900,

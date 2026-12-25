@@ -6,8 +6,10 @@ import '../config/tmdb_config.dart';
 import '../config/constants.dart';
 import '../l10n/localization_context.dart';
 import '../utils/concurrency.dart';
+import '../logic/rewatch.dart';
 import '../logic/up_next.dart';
 import '../models/library_item.dart';
+import '../models/rewatch_run.dart';
 import '../models/tmdb_models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
@@ -26,6 +28,7 @@ import '../widgets/image_gallery.dart';
 import '../widgets/media_info_sections.dart';
 import '../widgets/episode_detail_sheet.dart';
 import '../widgets/poster_hero_tag.dart';
+import '../widgets/rewatch_widgets.dart';
 import '../widgets/round_check.dart';
 import '../widgets/skeletons.dart';
 import 'movie_detail_screen.dart';
@@ -64,6 +67,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   Set<int> _expandedSeasons = {};
   Map<String, bool> _watchedEpisodes = {};
   Map<String, int> _rewatchCounts = {};
+  RewatchRun? _rewatch;
+  int _completedRewatches = 0;
   bool _favorite = false;
   bool _notificationsEnabled = false;
   late TabController _tabController;
@@ -86,6 +91,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     _libraryItem = widget.libraryItem;
     _watchedEpisodes = Map.of(widget.libraryItem?.watchedEpisodes ?? {});
     _rewatchCounts = Map.of(widget.libraryItem?.episodeRewatchCounts ?? {});
+    _rewatch = widget.libraryItem?.rewatch;
+    _completedRewatches = widget.libraryItem == null ? 0 : fullRewatches(widget.libraryItem!);
     _favorite = widget.libraryItem?.favorite ?? false;
     _notificationsEnabled = widget.libraryItem?.notificationsEnabled ?? false;
     _tabController = TabController(length: 2, vsync: this);
@@ -260,7 +267,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     if (!mounted) return;
     setState(() => _seasonsByNumber = loaded);
 
-    final next = _nextEpisode;
+    final next = _nextRewatchEpisode ?? _nextEpisode;
     final defaultSeason =
         next?.seasonNumber ?? (details.seasons.isNotEmpty ? details.seasons.first.seasonNumber : null);
     setState(() => _expandedSeasons = defaultSeason != null ? {defaultSeason} : {});
@@ -296,6 +303,26 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         now: DateTime.now(),
       );
 
+  EpisodeRef? get _nextRewatchEpisode {
+    final run = _rewatch;
+    if (run == null) return null;
+    final left = remainingRewatch(
+      run: run,
+      episodesInOrder: _mainEpisodesInOrder,
+      watchedEpisodes: _watchedEpisodes,
+    );
+    return left.isEmpty ? null : left.first;
+  }
+
+  /// Whether checkmarks on this episode are about the rewatch rather than
+  /// the first viewing.
+  bool _inRewatch(String key) => (_rewatch?.covers(key) ?? false) && (_watchedEpisodes[key] ?? false);
+
+  bool _isChecked(String key) =>
+      _inRewatch(key) ? _rewatch!.isDone(key) : (_watchedEpisodes[key] ?? false);
+
+  Map<String, bool> get _checkedMap => {for (final k in _watchedEpisodes.keys) k: _isChecked(k)};
+
   int _watchedCountForSeason(int seasonNumber) {
     final prefix = 's${seasonNumber}e';
     return _watchedEpisodes.entries.where((e) => e.value && e.key.startsWith(prefix)).length;
@@ -319,12 +346,16 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   void _maybeCelebrate() {
     final details = _details;
     if (details == null || !details.isEnded || !_isFullyWatched) return;
+    _celebrate();
+  }
 
+  void _celebrate({String? label}) {
     _removeCelebration();
     final entry = OverlayEntry(
       builder: (_) => CompletionCelebration(
         controller: _celebrationController,
-        posterPath: details.posterPath,
+        posterPath: _details?.posterPath,
+        label: label,
       ),
     );
     _celebrationEntry = entry;
@@ -378,7 +409,213 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     );
   }
 
+  /// Dates as the library last had them: this screen only keeps the checks.
+  Map<String, DateTime> get _knownWatchedAt {
+    for (final i in context.read<LibraryProvider>().items) {
+      if (i.type == 'tv' && i.tmdbId == widget.tmdbId) return i.episodeWatchedAt;
+    }
+    return _libraryItem?.episodeWatchedAt ?? const {};
+  }
+
+  bool get _canRewatch => _rewatch == null && _rewatchableSeasons.isNotEmpty;
+
+  List<int> get _rewatchableSeasons {
+    final seasons = {
+      for (final e in _mainEpisodesInOrder)
+        if (_watchedEpisodes[e.key] ?? false) e.seasonNumber,
+    };
+    return seasons.toList()..sort();
+  }
+
+  Future<void> _startRewatch() async {
+    final item = _libraryItem;
+    final seasons = _rewatchableSeasons;
+    if (item == null || seasons.isEmpty) return;
+    final startSeason = seasons.length == 1
+        ? seasons.first
+        : await showRewatchStartSheet(
+            context,
+            seasons: seasons,
+            seasonName: (n) => _details?.seasons.where((s) => s.seasonNumber == n).firstOrNull?.name ?? 'S$n',
+          );
+    if (startSeason == null || !mounted) return;
+    final run = buildRewatch(
+      episodesInOrder: _mainEpisodesInOrder,
+      watchedEpisodes: _watchedEpisodes,
+      startSeason: startSeason,
+      now: DateTime.now(),
+    );
+    if (run == null) return;
+    await _saveNewRewatch(run);
+  }
+
+  Future<void> _saveNewRewatch(RewatchRun run) async {
+    setState(() {
+      _rewatch = run;
+      final next = _nextRewatchEpisode;
+      if (next != null) _expandedSeasons = {next.seasonNumber};
+    });
+    _tabController.animateTo(1);
+    try {
+      await context.read<LibraryService>().startRewatch(
+            uid: context.read<AuthProvider>().user!.uid,
+            tmdbId: widget.tmdbId,
+            run: run,
+          );
+    } catch (_) {
+      if (mounted) setState(() => _rewatch = null);
+      _showSaveError();
+    }
+  }
+
+  Future<void> _stopRewatch() async {
+    final run = _rewatch;
+    if (run == null) return;
+    final confirmed = await showRewatchConfirm(
+      context,
+      title: context.tr('rewatch.stopTitle'),
+      body: context.tr('rewatch.stopBody'),
+      confirm: context.tr('rewatch.stop'),
+      cancel: context.tr('rewatch.keepGoing'),
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _rewatch = null);
+    try {
+      await context.read<LibraryService>().stopRewatch(
+            uid: context.read<AuthProvider>().user!.uid,
+            tmdbId: widget.tmdbId,
+          );
+    } catch (_) {
+      if (mounted) setState(() => _rewatch = run);
+      _showSaveError();
+    }
+  }
+
+  Future<void> _tickRewatch(List<String> keys) {
+    final run = _rewatch!;
+    return _applyRewatch(tickRewatch(
+      run: run,
+      keys: keys,
+      episodesInOrder: _mainEpisodesInOrder,
+      watchedEpisodes: _watchedEpisodes,
+      counts: _rewatchCounts,
+      watchedAt: _knownWatchedAt,
+      completedRewatches: _completedRewatches,
+      now: DateTime.now(),
+    ));
+  }
+
+  Future<void> _untickRewatch(List<String> keys) =>
+      _applyRewatch(untickRewatch(run: _rewatch!, keys: keys, counts: _rewatchCounts));
+
+  Future<void> _applyRewatch(RewatchChange change) async {
+    final previousRun = _rewatch;
+    final previousCompleted = _completedRewatches;
+    final previousCounts = {for (final k in change.counts.keys) k: _rewatchCounts[k] ?? 0};
+    setState(() {
+      _rewatch = change.run;
+      _rewatchCounts.addAll(change.counts);
+      _completedRewatches = change.completedRewatches ?? _completedRewatches;
+    });
+    if (change.finished) _celebrate(label: context.tr('rewatch.finished'));
+    try {
+      await context.read<LibraryService>().applyRewatchChange(
+            uid: context.read<AuthProvider>().user!.uid,
+            tmdbId: widget.tmdbId,
+            change: change,
+          );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _rewatch = previousRun;
+          _rewatchCounts.addAll(previousCounts);
+          _completedRewatches = previousCompleted;
+        });
+      }
+      _showSaveError();
+    }
+  }
+
+  Future<void> _toggleRewatchedEpisode(EpisodeRef ep) async {
+    if (_rewatch!.isDone(ep.key)) return _untickRewatch([ep.key]);
+
+    final item = _libraryItem;
+    final earlier = [
+      for (final e in _seasonsByNumber[ep.seasonNumber]?.episodes ?? const <EpisodeRef>[])
+        if (e.episodeNumber < ep.episodeNumber && _inRewatch(e.key) && !_rewatch!.isDone(e.key)) e.key,
+    ];
+    if (earlier.isNotEmpty && item != null && !item.skipGapPrompt) {
+      final choice = await _askMarkPreviousEpisodes(rewatch: true);
+      if (!mounted || _rewatch == null) return;
+      if (choice == _GapPromptChoice.yes) return _tickRewatch([...earlier, ep.key]);
+      if (choice == _GapPromptChoice.never) {
+        setState(() => _libraryItem = item.copyWith(skipGapPrompt: true));
+        context
+            .read<LibraryService>()
+            .setSkipGapPrompt(uid: context.read<AuthProvider>().user!.uid, tmdbId: item.tmdbId, skip: true)
+            .catchError((Object _) => _showSaveError());
+      }
+    }
+    return _tickRewatch([ep.key]);
+  }
+
+  Future<void> _toggleRewatchedSeason(List<String> keys) async {
+    final left = keys.where((k) => !_rewatch!.isDone(k)).toList();
+    if (left.isNotEmpty) return _tickRewatch(left);
+    final confirmed = await showRewatchConfirm(
+      context,
+      title: context.tr('rewatch.uncheckSeasonTitle'),
+      body: context.tr('rewatch.uncheckSeasonBody'),
+      confirm: context.tr('rewatch.uncheck'),
+      cancel: context.tr('common.cancel'),
+    );
+    if (confirmed && mounted && _rewatch != null) await _untickRewatch(keys);
+  }
+
+  Future<void> _finishRewatch() async {
+    final left = remainingRewatch(
+      run: _rewatch!,
+      episodesInOrder: _mainEpisodesInOrder,
+      watchedEpisodes: _watchedEpisodes,
+    );
+    final confirmed = await showRewatchConfirm(
+      context,
+      title: context.tr('rewatch.checkAllTitle'),
+      body: context.tr('rewatch.checkAllBody').replaceAll('{n}', '${left.length}'),
+      confirm: context.tr('rewatch.checkAll'),
+      cancel: context.tr('common.cancel'),
+    );
+    if (confirmed && mounted && _rewatch != null) await _tickRewatch([for (final e in left) e.key]);
+  }
+
+  /// After a "+1 Revue" outside of any tracked rewatch: that's usually the
+  /// start of one, so offer to follow it from there.
+  void _suggestRewatch(List<String> keys, Map<String, DateTime> watchedAtBefore) {
+    if (!mounted || _rewatch != null) return;
+    final first = _mainEpisodesInOrder.where((e) => keys.contains(e.key)).firstOrNull;
+    if (first == null) return;
+    final run = buildRewatch(
+      episodesInOrder: _mainEpisodesInOrder,
+      watchedEpisodes: _watchedEpisodes,
+      startSeason: first.seasonNumber,
+      now: DateTime.now(),
+    )?.tick(keys, watchedAtBefore);
+    if (run == null || run.left.isEmpty) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(context.tr('rewatch.suggest')),
+        action: SnackBarAction(
+          label: context.tr('rewatch.follow'),
+          onPressed: () {
+            if (mounted && _rewatch == null) _saveNewRewatch(run);
+          },
+        ),
+      ));
+  }
+
   Future<void> _toggleEpisode(EpisodeRef ep) async {
+    if (_inRewatch(ep.key)) return _toggleRewatchedEpisode(ep);
     final wasWatched = _watchedEpisodes[ep.key] ?? false;
 
     if (wasWatched) {
@@ -394,7 +631,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
         final previousCount = _rewatchCounts[ep.key] ?? 0;
+        final watchedAtBefore = Map.of(_knownWatchedAt);
         setState(() => _rewatchCounts[ep.key] = previousCount + 1);
+        _suggestRewatch([ep.key], watchedAtBefore);
         try {
           await library.incrementRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: [ep.key]);
         } catch (_) {
@@ -506,12 +745,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
   }
 
-  Future<_GapPromptChoice?> _askMarkPreviousEpisodes() {
+  Future<_GapPromptChoice?> _askMarkPreviousEpisodes({bool rewatch = false}) {
     return showDialog<_GapPromptChoice>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Marquer les épisodes précédents ?'),
-        content: const Text('Veux-tu marquer tous les épisodes précédents comme vus ?'),
+        title: Text(rewatch ? context.tr('rewatch.previousTitle') : 'Marquer les épisodes précédents ?'),
+        content: Text(rewatch
+            ? context.tr('rewatch.previousBody')
+            : 'Veux-tu marquer tous les épisodes précédents comme vus ?'),
         actions: [
           SizedBox(
             width: double.maxFinite,
@@ -553,6 +794,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     final season = _seasonsByNumber[seasonNumber];
     if (season == null || season.episodes.isEmpty) return;
     final keys = season.episodes.map((e) => e.key).toList();
+    final inRewatch = keys.where(_inRewatch).toList();
+    if (inRewatch.isNotEmpty) return _toggleRewatchedSeason(inRewatch);
     final episodeNumbers = season.episodes.map((e) => e.episodeNumber).toList();
     final fullyWatched = keys.every((k) => _watchedEpisodes[k] ?? false);
 
@@ -569,11 +812,13 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
+        final watchedAtBefore = Map.of(_knownWatchedAt);
         setState(() {
           for (final k in keys) {
             _rewatchCounts[k] = previousCounts[k]! + 1;
           }
         });
+        _suggestRewatch(keys, watchedAtBefore);
         try {
           await library.incrementRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: keys);
         } catch (_) {
@@ -675,7 +920,13 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
   }
 
+  int _leastRewatchCount(List<String> keys) {
+    final least = keys.map((k) => _rewatchCounts[k] ?? 0).reduce((a, b) => a < b ? a : b);
+    return least > _completedRewatches ? least : _completedRewatches;
+  }
+
   Future<void> _toggleAll() async {
+    if (_rewatch != null) return _finishRewatch();
     final keys = _mainEpisodesInOrder.map((e) => e.key).toList();
     if (keys.isEmpty) return;
 
@@ -692,10 +943,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
+        final completedBefore = _completedRewatches;
         setState(() {
           for (final k in keys) {
             _rewatchCounts[k] = previousCounts[k]! + 1;
           }
+          _completedRewatches = _leastRewatchCount(keys);
         });
         try {
           await library.incrementRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: keys);
@@ -705,6 +958,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
               for (final k in keys) {
                 _rewatchCounts[k] = previousCounts[k]!;
               }
+              _completedRewatches = completedBefore;
             });
           }
           _showSaveError();
@@ -713,19 +967,22 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       }
       if (choice == _RewatchChoice.watchedOnce) {
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
+        final completedBefore = _completedRewatches;
         setState(() {
           for (final k in keys) {
             _rewatchCounts[k] = 0;
           }
+          _completedRewatches = 0;
         });
         try {
-          await library.resetRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: keys);
+          await library.resetRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: keys, wholeSeries: true);
         } catch (_) {
           if (mounted) {
             setState(() {
               for (final k in keys) {
                 _rewatchCounts[k] = previousCounts[k]!;
               }
+              _completedRewatches = completedBefore;
             });
           }
           _showSaveError();
@@ -868,7 +1125,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   }
 
   Widget _buildNextEpisodeCard(EpisodeRef ep) {
-    final watched = _watchedEpisodes[ep.key] ?? false;
+    final watched = _isChecked(ep.key);
     final allEpisodes = _getAllEpisodes();
     final initialIndex = _findEpisodeIndex(ep);
 
@@ -877,7 +1134,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         context,
         episodes: allEpisodes,
         initialIndex: initialIndex,
-        watchedMap: _watchedEpisodes,
+        watchedMap: _checkedMap,
         onToggleWatched: (episode, newWatched) => _toggleEpisode(episode),
       ),
       child: Container(
@@ -935,13 +1192,22 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
             style: TextStyle(color: context.colorTextSecondary),
             textAlign: TextAlign.center,
           ),
+          if (_canRewatch) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _startRewatch,
+              icon: Icon(Icons.replay, size: 18, color: context.colorAccentText),
+              label: Text(context.tr('rewatch.start')),
+              style: OutlinedButton.styleFrom(foregroundColor: context.colorTextPrimary),
+            ),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildEpisodeRow(EpisodeRef ep) {
-    final watched = _watchedEpisodes[ep.key] ?? false;
+    final watched = _isChecked(ep.key);
     final rewatchCount = _rewatchCounts[ep.key] ?? 0;
     final subtitleParts = <String>[
       if (ep.airDate != null) formatFrDate(ep.airDate!),
@@ -971,7 +1237,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
           context,
           episodes: allEpisodes,
           initialIndex: initialIndex,
-          watchedMap: _watchedEpisodes,
+          watchedMap: _checkedMap,
           onToggleWatched: (episode, newWatched) => _toggleEpisode(episode),
         );
       },
@@ -980,8 +1246,15 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
 
   Widget _buildSeasonSection(SeasonSummary summary, bool isEnded, bool isCancelled) {
     final expanded = _expandedSeasons.contains(summary.seasonNumber);
-    final watchedCount = _watchedCountForSeason(summary.seasonNumber);
-    final total = summary.episodeCount;
+    // During a rewatch, the seasons it covers count what has been rewatched.
+    final rewatched = [
+      for (final e in _seasonsByNumber[summary.seasonNumber]?.episodes ?? const <EpisodeRef>[])
+        if (_inRewatch(e.key)) _rewatch!.isDone(e.key),
+    ];
+    final watchedCount = rewatched.isEmpty
+        ? _watchedCountForSeason(summary.seasonNumber)
+        : rewatched.where((done) => done).length;
+    final total = rewatched.isEmpty ? summary.episodeCount : rewatched.length;
     final ratio = total == 0 ? 0.0 : watchedCount / total;
     final fullyWatched = total > 0 && watchedCount >= total;
     final barColor = fullyWatched
@@ -1105,21 +1378,37 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
 
   Widget _buildEpisodesTab(TvDetails details) {
     final next = _nextEpisode;
+    final run = _rewatch;
+    final nextRewatch = _nextRewatchEpisode;
     final seasons = details.seasons.where((s) => s.seasonNumber >= 1).toList()
       ..sort((a, b) => a.seasonNumber.compareTo(b.seasonNumber));
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text('DÉMARRER LE SUIVI',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: context.colorTextSecondary)),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: next != null ? _buildNextEpisodeCard(next) : _buildCaughtUpCard(details),
-        ),
+        if (run != null) ...[
+          RewatchHeader(
+            title: rewatchTitle(context, run, _completedRewatches),
+            onStop: _stopRewatch,
+          ),
+          if (nextRewatch != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _buildNextEpisodeCard(nextRewatch),
+            ),
+          RewatchProgress(done: run.done.length, total: run.done.length + run.left.length),
+        ],
+        if (run == null || (next != null && showsNewEpisodeDuring(run, next))) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text(run == null ? 'DÉMARRER LE SUIVI' : context.tr('rewatch.newEpisode'),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: context.colorTextSecondary)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: next != null ? _buildNextEpisodeCard(next) : _buildCaughtUpCard(details),
+          ),
+        ],
         const SizedBox(height: 20),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1131,8 +1420,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
               GestureDetector(
                 onTap: _toggleAll,
                 child: Icon(
-                  _isFullyWatched ? Icons.check_circle : Icons.check_circle_outline,
-                  color: _isFullyWatched
+                  _isFullyWatched && run == null ? Icons.check_circle : Icons.check_circle_outline,
+                  color: _isFullyWatched && run == null
                       ? (details.isEnded
                             ? watchedSeriesColor(isCancelled: details.isCancelled)
                             : Colors.green)
@@ -1191,6 +1480,8 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
                 followed: _libraryItem != null,
                 onToggleFavorite: _toggleFavorite,
                 onToggleNotifications: _toggleNotifications,
+                timesWatched: _isFullyWatched && _completedRewatches > 0 ? _completedRewatches + 1 : null,
+                onRewatch: _canRewatch ? _startRewatch : null,
                 onUnfollow: _unfollow,
                 onAddToList: () => showAddToListSheet(
                   context,
@@ -1241,6 +1532,8 @@ class _ShowBanner extends StatelessWidget {
   final bool favorite;
   final bool notificationsEnabled;
   final bool followed;
+  final int? timesWatched;
+  final VoidCallback? onRewatch;
   final VoidCallback onToggleFavorite;
   final VoidCallback onToggleNotifications;
   final VoidCallback onUnfollow;
@@ -1257,6 +1550,8 @@ class _ShowBanner extends StatelessWidget {
     required this.favorite,
     required this.notificationsEnabled,
     required this.followed,
+    this.timesWatched,
+    this.onRewatch,
     required this.onToggleFavorite,
     required this.onToggleNotifications,
     required this.onUnfollow,
@@ -1336,6 +1631,11 @@ class _ShowBanner extends StatelessWidget {
                           icon: const Icon(Icons.more_vert, color: Colors.white),
                           color: context.colorSurface,
                           itemBuilder: (context) => [
+                            if (onRewatch != null)
+                              PopupMenuItem(
+                                onTap: onRewatch,
+                                child: Text(context.tr('rewatch.start')),
+                              ),
                             PopupMenuItem(
                               onTap: onAddToList,
                               child: Text(context.tr('media.addToList')),
@@ -1372,7 +1672,8 @@ class _ShowBanner extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$seasonCount saison${seasonCount > 1 ? 's' : ''} • ${context.tr(isCancelled ? 'series.statusCancelled' : isEnded ? 'series.statusEnded' : 'series.statusOngoing')}',
+                  '$seasonCount saison${seasonCount > 1 ? 's' : ''} • ${context.tr(isCancelled ? 'series.statusCancelled' : isEnded ? 'series.statusEnded' : 'series.statusOngoing')}'
+                  '${timesWatched == null ? '' : ' • ${context.tr('rewatch.timesWatched').replaceAll('{n}', '$timesWatched')}'}',
                   style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ],
