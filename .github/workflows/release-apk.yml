@@ -1,0 +1,76 @@
+name: Android APK
+
+# Builds a signed release APK on every push to main and publishes it as a
+# GitHub release (build-N / showtime-N.apk), ready to install on the phone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SHOWTIME_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SHOWTIME_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error title=Signing key missing::Add the SHOWTIME_KEYSTORE_B64 and SHOWTIME_KEYSTORE_PASSWORD repository secrets, then re-run this workflow."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/showtime.jks"
+          echo "SHOWTIME_KEYSTORE=$RUNNER_TEMP/showtime.jks" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.38.5
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter test
+
+      - name: Build APK
+        env:
+          SHOWTIME_KEYSTORE_PASSWORD: ${{ secrets.SHOWTIME_KEYSTORE_PASSWORD }}
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+
+      # Fails the build if the APK isn't signed with the Showtime key (a
+      # debug-signed APK couldn't be installed over the previous one).
+      - name: Check signature
+        run: |
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk > cert.txt
+          grep -q "F8:CF:CD:91:DB:28:85:A8:9C:95:8C:94:B7:3C:9D:16:00:43:1A:F2:83:AC:51:E9:3F:4C:FA:D7:0B:B7:34:67" cert.txt \
+            || { cat cert.txt; echo "::error::APK not signed with the Showtime key"; exit 1; }
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk "showtime-$n.apk"
+          gh release create "build-$n" "showtime-$n.apk" \
+            -R "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Showtime build $n" \
+            --notes "APK Android construit depuis ${{ github.sha }}."
+          echo "::notice title=APK::https://github.com/${{ github.repository }}/releases/download/build-$n/showtime-$n.apk"

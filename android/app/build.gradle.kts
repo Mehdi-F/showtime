@@ -34,11 +34,29 @@ android {
         versionName = flutter.versionName
     }
 
+    // GitHub Actions signs release APKs with the Showtime key (secrets
+    // SHOWTIME_KEYSTORE_B64 / SHOWTIME_KEYSTORE_PASSWORD, see
+    // .github/workflows/release-apk.yml), so every build installs over the
+    // previous one. Local builds without that key keep the debug key.
+    val releaseKeystore = System.getenv("SHOWTIME_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("showtime") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SHOWTIME_KEYSTORE_PASSWORD")
+                keyAlias = "showtime"
+                keyPassword = System.getenv("SHOWTIME_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("showtime")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
