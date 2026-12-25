@@ -691,23 +691,30 @@ class _ProfileBodyState extends State<_ProfileBody> {
             ),
             const Divider(height: 33, indent: 16, endIndent: 16),
             _SectionHeader(title: context.tr('profile.stats')),
-            SizedBox(
-              height: 120,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: [
-                  _StatCard(
-                    icon: Icons.tv,
-                    label: context.tr('profile.timeSpentSeries'),
-                    minutes: statsSnapshot.seriesMinutes,
-                  ),
-                  _StatCard(
-                    icon: Icons.movie,
-                    label: context.tr('profile.timeSpentFilms'),
-                    minutes: statsSnapshot.filmsMinutes,
-                  ),
-                ],
+            // Side by side instead of a horizontal scroller where the second
+            // card was always half off-screen and the labels were cut.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                height: 112,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: Icons.tv,
+                        label: context.tr('profile.timeSpentSeries'),
+                        minutes: statsSnapshot.seriesMinutes,
+                      ),
+                    ),
+                    Expanded(
+                      child: _StatCard(
+                        icon: Icons.movie,
+                        label: context.tr('profile.timeSpentFilms'),
+                        minutes: statsSnapshot.filmsMinutes,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -963,7 +970,7 @@ class _SurpriseMeCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.casino_outlined, color: AppColors.accent, size: 28),
+            Icon(Icons.casino_outlined, color: context.colorAccentText, size: 28),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1002,7 +1009,7 @@ class _RecapCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.auto_awesome, color: AppColors.accent, size: 28),
+            Icon(Icons.auto_awesome, color: context.colorAccentText, size: 28),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1105,19 +1112,15 @@ class _SectionHeader extends StatelessWidget {
 
   const _SectionHeader({required this.title});
 
+  // No chevron: these headers don't open anything, and a chevron promised
+  // a tap that did nothing.
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-          ),
-          Icon(Icons.chevron_right, color: context.colorTextSecondary),
-        ],
+      child: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
       ),
     );
   }
@@ -1139,12 +1142,12 @@ class _StatCard extends StatelessWidget {
     context.watch<SettingsProvider>();
     final time = WatchTime(minutes);
     return Container(
-      width: 260,
       margin: const EdgeInsets.symmetric(horizontal: 4),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
+        color: context.colorSurface,
         border: Border.all(color: context.colorSurfaceVariant),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1267,7 +1270,7 @@ class _ListCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            const Icon(Icons.playlist_play, color: AppColors.accent),
+            Icon(Icons.playlist_play, color: context.colorAccentText),
             const SizedBox(height: 10),
             Text(
               list.name,

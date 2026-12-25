@@ -307,17 +307,26 @@ Future<void> _shot(WidgetTester tester, String name) async {
 void main() {
   setUpAll(_loadFonts);
 
+  // The whole profile in one tall picture.
+  testWidgets('profile, full height', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'recap_shown_${_now.year}': true,
+      'recap_shown_${_now.year - 1}': true,
+      'settings_theme_mode': 1,
+    });
+    tester.view.physicalSize = const Size(390 * 1.5, 2000 * 1.5);
+    tester.view.devicePixelRatio = 1.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(dark: true));
+    await _settle(tester);
+    await _shot(tester, '0-profil-complet-dark');
+    await tester.pump(const Duration(seconds: 10));
+    tester.takeException();
+  });
+
   for (final dark in [true, false]) {
     final mode = dark ? 'dark' : 'light';
     testWidgets('screens ($mode)', (tester) async {
-      final previousOnError = FlutterError.onError;
-      FlutterError.onError = (details) {
-        final text = details.exceptionAsString();
-        if (details.library == 'image resource service' || text.contains('MissingPluginException')) return;
-        previousOnError?.call(details);
-      };
-      addTearDown(() => FlutterError.onError = previousOnError);
-
       SharedPreferences.setMockInitialValues({
         'recap_shown_${_now.year}': true,
         'recap_shown_${_now.year - 1}': true,
@@ -342,6 +351,15 @@ void main() {
       await tester.tap(find.text('Films').last);
       await _settle(tester);
       await _shot(tester, '4-films-$mode');
+
+      // A show page, opened from the Séries list.
+      await tester.tap(find.text('Séries').last);
+      await _settle(tester);
+      await tester.tap(find.textContaining('EN COURS').first);
+      await _settle(tester);
+      await tester.tap(find.text('SEVERANCE').first);
+      await _settle(tester);
+      await _shot(tester, '5-fiche-serie-$mode');
 
       // Let the TMDB background-refresh timers run out before teardown.
       await tester.pump(const Duration(seconds: 10));

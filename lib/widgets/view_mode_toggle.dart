@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../l10n/localization_context.dart';
 import '../theme/app_theme.dart';
 
-/// Grid/list view switcher, floating above the scrollable content rather
-/// than occupying its own row in the layout.
+/// Grid/list view switcher. It used to float over the scrolling content,
+/// where it covered the first row (a poster, a day's episode count); it now
+/// sits at the end of the tab bar.
 class ViewModeToggle extends StatelessWidget {
   final bool isGrid;
   final VoidCallback onTap;
@@ -11,19 +13,46 @@ class ViewModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: AppColors.accent,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 8, offset: const Offset(0, 2)),
-          ],
+    final label = context.tr(isGrid ? 'view.showList' : 'view.showGrid');
+    return IconButton(
+      onPressed: onTap,
+      tooltip: label,
+      icon: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
+        child: Icon(
+          isGrid ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+          key: ValueKey(isGrid),
+          size: 22,
+          color: context.colorTextPrimary,
         ),
-        child: Icon(isGrid ? Icons.view_list : Icons.grid_view, color: Colors.black, size: 20),
+      ),
+    );
+  }
+}
+
+/// A tab bar with the view toggle at its end, for an AppBar's `bottom`.
+class TabBarWithToggle extends StatelessWidget implements PreferredSizeWidget {
+  final TabBar tabBar;
+  final Widget toggle;
+
+  const TabBarWithToggle({super.key, required this.tabBar, required this.toggle});
+
+  @override
+  Size get preferredSize => tabBar.preferredSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Theme.of(context).dividerTheme.color ?? Colors.transparent)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 48),
+          Expanded(child: tabBar),
+          SizedBox(width: 48, child: Center(child: toggle)),
+        ],
       ),
     );
   }

@@ -8,6 +8,9 @@ class AppColors {
   static const surface = Color(0xFF1A1A1A);
   static const surfaceVariant = Color(0xFF262626);
   static const accent = Color(0xFFF6C945);
+  // The same yellow, darkened for text and icons on the light theme: the
+  // bright yellow is fine as a fill but reads at ~1.6:1 on white.
+  static const accentInk = Color(0xFF7A5600);
   static const textPrimary = Colors.white;
   static const textSecondary = Color(0xFF9E9E9E);
 
@@ -37,6 +40,15 @@ extension AppColorsContext on BuildContext {
   Color get colorSurfaceVariant => _isDarkMode ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
   Color get colorTextPrimary => _isDarkMode ? AppColors.textPrimary : AppColors.lightTextPrimary;
   Color get colorTextSecondary => _isDarkMode ? AppColors.textSecondary : AppColors.lightTextSecondary;
+
+  /// The accent for text and icons drawn on the page background (links,
+  /// selected labels, small highlights). Fills keep [AppColors.accent].
+  Color get colorAccentText => _isDarkMode ? AppColors.accent : AppColors.accentInk;
+
+  /// "Today / tomorrow" highlight (orange) and "in a few weeks" (blue), with
+  /// light-theme shades that stay readable on white.
+  Color get colorSoon => _isDarkMode ? Colors.orange : const Color(0xFFB35200);
+  Color get colorLater => _isDarkMode ? const Color(0xFF64B5F6) : const Color(0xFF1565C0);
 }
 
 ThemeData buildAppTheme({bool isDark = true}) {
@@ -46,6 +58,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
   final textPrimary = isDark ? AppColors.textPrimary : AppColors.lightTextPrimary;
   final textSecondary = isDark ? AppColors.textSecondary : AppColors.lightTextSecondary;
   final dividerColor = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0);
+  final accentText = isDark ? AppColors.accent : AppColors.accentInk;
 
   final base = ThemeData(
     useMaterial3: true,
@@ -80,13 +93,13 @@ ThemeData buildAppTheme({bool isDark = true}) {
         return TextStyle(
           fontSize: 11,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? AppColors.accent : textSecondary,
+          color: selected ? accentText : textSecondary,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          color: selected ? AppColors.accent : textSecondary,
+          color: selected ? accentText : textSecondary,
         );
       }),
     ),
@@ -125,7 +138,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.accent,
+        foregroundColor: accentText,
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),

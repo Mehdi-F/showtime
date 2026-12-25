@@ -51,10 +51,28 @@ class _HomeShellState extends State<HomeShell> {
           _visited.add(i);
         }),
         destinations: [
-          NavigationDestination(icon: const Icon(Icons.tv_outlined), label: context.tr('nav.series')),
-          NavigationDestination(icon: const Icon(Icons.movie_outlined), label: context.tr('nav.films')),
-          NavigationDestination(icon: const Icon(Icons.search), label: context.tr('nav.explore')),
-          NavigationDestination(icon: const Icon(Icons.person_outline), label: context.tr('nav.profile')),
+          // Filled icon for the current tab, so the selection doesn't rest on
+          // colour alone.
+          NavigationDestination(
+            icon: const Icon(Icons.tv_outlined),
+            selectedIcon: const Icon(Icons.tv),
+            label: context.tr('nav.series'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.movie_outlined),
+            selectedIcon: const Icon(Icons.movie),
+            label: context.tr('nav.films'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.search),
+            selectedIcon: const Icon(Icons.manage_search),
+            label: context.tr('nav.explore'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person),
+            label: context.tr('nav.profile'),
+          ),
         ],
       ),
     );

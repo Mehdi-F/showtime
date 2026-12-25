@@ -3,6 +3,8 @@ class AppStrings {
     'fr': {
       // Navigation
       'nav.profile': 'Profil',
+      'view.showGrid': 'Afficher en grille',
+      'view.showList': 'Afficher en liste',
       'nav.series': 'Séries',
       'nav.films': 'Films',
       'nav.explore': 'Explorer',
@@ -77,8 +79,8 @@ class AppStrings {
       'films.trackMovie': 'Ajoute un film depuis Explorer pour le voir ici.',
 
       // Profile
-      'profile.stats': 'STATISTIQUES',
-      'profile.lists': 'MES LISTES',
+      'profile.stats': 'Temps devant l\'écran',
+      'profile.lists': 'Mes listes',
       'profile.createList': 'CRÉER UNE LISTE',
       'profile.friends': 'Amis',
       'profile.import': 'Importer depuis TV Time',
@@ -87,8 +89,8 @@ class AppStrings {
       'profile.seriesWatched': 'séries vues',
       'profile.filmsWatched': 'films vus',
       'profile.episodesWatched': 'épisodes vus',
-      'profile.timeSpentSeries': 'Temps passé devant des séries',
-      'profile.timeSpentFilms': 'Temps passé devant des films',
+      'profile.timeSpentSeries': 'Séries',
+      'profile.timeSpentFilms': 'Films',
       'profile.editProfile': 'MODIFIER',
       'profile.series': 'Séries',
       'profile.seriesFavorite': 'Séries préférées',
@@ -307,6 +309,8 @@ class AppStrings {
     'en': {
       // Navigation
       'nav.profile': 'Profile',
+      'view.showGrid': 'Show as grid',
+      'view.showList': 'Show as list',
       'nav.series': 'Series',
       'nav.films': 'Films',
       'nav.explore': 'Explore',
@@ -381,8 +385,8 @@ class AppStrings {
       'films.trackMovie': 'Track a movie from Explorer to see it here.',
 
       // Profile
-      'profile.stats': 'STATISTICS',
-      'profile.lists': 'MY LISTS',
+      'profile.stats': 'Screen time',
+      'profile.lists': 'My lists',
       'profile.createList': 'CREATE A LIST',
       'profile.friends': 'Friends',
       'profile.import': 'Import from TV Time',
@@ -391,8 +395,8 @@ class AppStrings {
       'profile.seriesWatched': 'series watched',
       'profile.filmsWatched': 'films watched',
       'profile.episodesWatched': 'episodes watched',
-      'profile.timeSpentSeries': 'Time spent on series',
-      'profile.timeSpentFilms': 'Time spent on films',
+      'profile.timeSpentSeries': 'Series',
+      'profile.timeSpentFilms': 'Films',
       'profile.editProfile': 'EDIT',
       'profile.series': 'Series',
       'profile.seriesFavorite': 'Favorite series',

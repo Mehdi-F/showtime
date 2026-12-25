@@ -98,9 +98,16 @@ class _FilmsScreenState extends State<FilmsScreen>
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 0,
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [Tab(text: context.tr('films.toWatch'))],
+        bottom: TabBarWithToggle(
+          tabBar: TabBar(
+            controller: _tabController,
+            dividerColor: Colors.transparent,
+            tabs: [Tab(text: context.tr('films.toWatch'))],
+          ),
+          toggle: ViewModeToggle(
+            isGrid: _viewMode == _ViewMode.grid,
+            onTap: _toggleViewMode,
+          ),
         ),
       ),
       body: _ToWatchTab(
@@ -257,21 +264,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: RefreshIndicator(onRefresh: _refresh, child: _buildBody()),
-        ),
-        Positioned(
-          top: 12,
-          right: 16,
-          child: ViewModeToggle(
-            isGrid: widget.viewMode == _ViewMode.grid,
-            onTap: widget.onToggleViewMode,
-          ),
-        ),
-      ],
-    );
+    return RefreshIndicator(onRefresh: _refresh, child: _buildBody());
   }
 
   Widget _buildBody() {

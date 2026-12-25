@@ -265,12 +265,19 @@ class _SeriesScreenState extends State<SeriesScreen>
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 0,
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(text: context.tr('series.toWatch')),
-            Tab(text: context.tr('series.upcoming')),
-          ],
+        bottom: TabBarWithToggle(
+          tabBar: TabBar(
+            controller: _tabController,
+            dividerColor: Colors.transparent,
+            tabs: [
+              Tab(text: context.tr('series.toWatch')),
+              Tab(text: context.tr('series.upcoming')),
+            ],
+          ),
+          toggle: ViewModeToggle(
+            isGrid: _viewMode == _ViewMode.grid,
+            onTap: _toggleViewMode,
+          ),
         ),
       ),
       body: TabBarView(
@@ -570,23 +577,9 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: _buildBody(context),
-          ),
-        ),
-        Positioned(
-          top: 12,
-          right: 16,
-          child: ViewModeToggle(
-            isGrid: widget.viewMode == _ViewMode.grid,
-            onTap: widget.onToggleViewMode,
-          ),
-        ),
-      ],
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: _buildBody(context),
     );
   }
 
@@ -708,10 +701,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
         if (expanding && _historyVisibleCount == 0) _loadMoreHistory();
       },
       child: Padding(
-        // Extra right padding clears the floating ViewModeToggle (40px wide
-        // at right: 16), which otherwise sits directly on top of this row's
-        // expand chevron.
-        padding: const EdgeInsets.fromLTRB(16, 16, 72, 8),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -979,19 +969,20 @@ class _ToWatchTabState extends State<_ToWatchTab> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: CachedNetworkImage(
-              imageUrl: d.posterPath != null
-                  ? '${TmdbConfig.imageBaseUrlSmall}${d.posterPath}'
-                  : '',
-              width: 48,
-              height: 72,
-              fit: BoxFit.cover,
-              errorWidget: (context, url, error) => Container(
-                width: 48,
-                height: 72,
-                color: context.colorSurfaceVariant,
-              ),
-            ),
+            // No poster: a placeholder, not a request for an empty URL.
+            child: d.posterPath == null
+                ? Container(width: 48, height: 72, color: context.colorSurfaceVariant)
+                : CachedNetworkImage(
+                    imageUrl: '${TmdbConfig.imageBaseUrlSmall}${d.posterPath}',
+                    width: 48,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorWidget: (context, url, error) => Container(
+                      width: 48,
+                      height: 72,
+                      color: context.colorSurfaceVariant,
+                    ),
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1193,18 +1184,20 @@ class _UpcomingTabState extends State<_UpcomingTab> {
         timeLabel = diff == 0
             ? context.tr('day.today')
             : context.tr('day.tomorrow');
-        accentColor = Colors.orange;
+        accentColor = context.colorSoon;
       } else if (diff > 1 && diff <= 7) {
         timeLabel = context.tr('timespan.thisWeek');
-        accentColor = AppColors.accent;
+        accentColor = context.colorAccentText;
       } else if (diff > 7 && diff <= 30) {
         final weeks = (diff / 7).ceil();
         timeLabel = weeks == 1
             ? context.tr('timespan.nextWeek')
             : context.tr('timespan.nextWeeks');
-        accentColor = Colors.blue[300];
+        accentColor = context.colorLater;
       }
     }
+    // "Demain" under a group already titled "Demain" said it twice.
+    if (timeLabel.toLowerCase() == label.toLowerCase()) timeLabel = '';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
@@ -1275,23 +1268,9 @@ class _UpcomingTabState extends State<_UpcomingTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: _buildBody(context),
-          ),
-        ),
-        Positioned(
-          top: 12,
-          right: 16,
-          child: ViewModeToggle(
-            isGrid: widget.viewMode == _ViewMode.grid,
-            onTap: widget.onToggleViewMode,
-          ),
-        ),
-      ],
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: _buildBody(context),
     );
   }
 
