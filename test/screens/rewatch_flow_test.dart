@@ -161,6 +161,19 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('"+1 Revue" on the only season of a series counts a whole viewing', (tester) async {
+    await open(tester, show: 109);
+    expect(find.textContaining('Vue 2 fois'), findsOneWidget);
+    final season = find.ancestor(of: find.text('Saison 1'), matching: find.byType(Row)).first;
+    await tester.tap(find.descendant(of: season, matching: find.byType(GestureDetector)).last);
+    await settle(tester);
+    await tester.tap(find.text('+1 Revue'));
+    await settle(tester);
+    expect(find.textContaining('Vue 3 fois'), findsOneWidget);
+    expect(find.text('Tu revois cette série ?'), findsNothing); // nothing left to follow
+    await close(tester);
+  });
+
   testWidgets('the profile lists rewatched series and counts the time', (tester) async {
     await open(tester);
     await tester.tap(find.text('Profil').last);

@@ -45,13 +45,14 @@ List<EpisodeRef> remainingRewatch({
 /// How many times the whole series has been rewatched. Counts finished
 /// rewatches, and also the ones recorded with "+1 Revue" alone, before
 /// rewatches were tracked.
-int fullRewatches(LibraryItem item) => _fullRewatches(
+int fullRewatches(LibraryItem item) => countFullRewatches(
       completed: item.completedRewatches,
       watchedEpisodes: item.watchedEpisodes,
       counts: item.episodeRewatchCounts,
     );
 
-int _fullRewatches({
+/// [fullRewatches] for a screen that keeps its own, more recent copy.
+int countFullRewatches({
   required int completed,
   required Map<String, bool> watchedEpisodes,
   required Map<String, int> counts,
@@ -127,7 +128,7 @@ RewatchChange tickRewatch({
     counts: {for (final k in concerned) k: (counts[k] ?? 0) + 1},
     watchedAt: {for (final k in concerned) k: now},
     completedRewatches: finished && run.full
-        ? _fullRewatches(
+        ? countFullRewatches(
               completed: completedRewatches,
               watchedEpisodes: watchedEpisodes,
               counts: counts,

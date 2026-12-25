@@ -92,7 +92,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     _watchedEpisodes = Map.of(widget.libraryItem?.watchedEpisodes ?? {});
     _rewatchCounts = Map.of(widget.libraryItem?.episodeRewatchCounts ?? {});
     _rewatch = widget.libraryItem?.rewatch;
-    _completedRewatches = widget.libraryItem == null ? 0 : fullRewatches(widget.libraryItem!);
+    _completedRewatches = widget.libraryItem?.completedRewatches ?? 0;
     _favorite = widget.libraryItem?.favorite ?? false;
     _notificationsEnabled = widget.libraryItem?.notificationsEnabled ?? false;
     _tabController = TabController(length: 2, vsync: this);
@@ -313,6 +313,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     );
     return left.isEmpty ? null : left.first;
   }
+
+  int get _fullRewatches => countFullRewatches(
+        completed: _completedRewatches,
+        watchedEpisodes: _watchedEpisodes,
+        counts: _rewatchCounts,
+      );
 
   /// Whether checkmarks on this episode are about the rewatch rather than
   /// the first viewing.
@@ -920,11 +926,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
   }
 
-  int _leastRewatchCount(List<String> keys) {
-    final least = keys.map((k) => _rewatchCounts[k] ?? 0).reduce((a, b) => a < b ? a : b);
-    return least > _completedRewatches ? least : _completedRewatches;
-  }
-
   Future<void> _toggleAll() async {
     if (_rewatch != null) return _finishRewatch();
     final keys = _mainEpisodesInOrder.map((e) => e.key).toList();
@@ -943,12 +944,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
-        final completedBefore = _completedRewatches;
         setState(() {
           for (final k in keys) {
             _rewatchCounts[k] = previousCounts[k]! + 1;
           }
-          _completedRewatches = _leastRewatchCount(keys);
         });
         try {
           await library.incrementRewatch(uid: uid, tmdbId: item.tmdbId, episodeKeys: keys);
@@ -958,7 +957,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
               for (final k in keys) {
                 _rewatchCounts[k] = previousCounts[k]!;
               }
-              _completedRewatches = completedBefore;
             });
           }
           _showSaveError();
@@ -1388,7 +1386,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       children: [
         if (run != null) ...[
           RewatchHeader(
-            title: rewatchTitle(context, run, _completedRewatches),
+            title: rewatchTitle(context, run, _fullRewatches),
             onStop: _stopRewatch,
           ),
           if (nextRewatch != null)
@@ -1480,7 +1478,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
                 followed: _libraryItem != null,
                 onToggleFavorite: _toggleFavorite,
                 onToggleNotifications: _toggleNotifications,
-                timesWatched: _isFullyWatched && _completedRewatches > 0 ? _completedRewatches + 1 : null,
+                timesWatched: _isFullyWatched && _fullRewatches > 0 ? _fullRewatches + 1 : null,
                 onRewatch: _canRewatch ? _startRewatch : null,
                 onUnfollow: _unfollow,
                 onAddToList: () => showAddToListSheet(

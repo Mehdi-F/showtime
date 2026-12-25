@@ -1396,7 +1396,7 @@ class _UpcomingTabState extends State<_UpcomingTab> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Text(
-              '$count ${context.tr("count.episode")}',
+              '$count ${context.tr(count > 1 ? 'count.episodes' : 'count.episode')}',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,

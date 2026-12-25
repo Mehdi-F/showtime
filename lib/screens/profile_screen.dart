@@ -791,7 +791,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
             const Divider(height: 33, indent: 16, endIndent: 16),
             _SectionHeader(title: context.tr('profile.lists')),
             SizedBox(
-              height: 120,
+              // Grows with Android's text size, or two-line names overflow.
+              height: MediaQuery.textScalerOf(context).scale(120),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
