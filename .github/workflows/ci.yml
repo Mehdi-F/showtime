@@ -29,11 +29,13 @@ jobs:
           java-version: '21'
 
       # Pinned so a new Flutter release can't change or break the build
-      # without anyone noticing. Keep in sync with deploy.yml.
+      # without anyone noticing. 3.38.5 is the version the Android project
+      # was generated with (.metadata); 3.50+ needs Gradle 9.3. Keep in sync
+      # with deploy.yml.
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
-          flutter-version: 3.50.4
+          flutter-version: 3.38.5
           cache: true
 
       - name: Flutter version
