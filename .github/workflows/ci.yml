@@ -55,9 +55,7 @@ jobs:
       - name: Build Android
         run: flutter build apk --release --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
 
-      # pubspec.lock as resolved here, so it can be committed with the change.
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      # Shows whether pubspec.lock needs committing after a dependency change.
+      - name: Lock file changes
         if: always()
-        with:
-          name: pubspec-lock
-          path: pubspec.lock
+        run: git --no-pager diff --exit-code -- pubspec.lock || echo "::warning title=pubspec.lock::out of date, commit the diff above"
