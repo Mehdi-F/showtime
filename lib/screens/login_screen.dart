@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -6,6 +7,28 @@ import '../l10n/localization_context.dart';
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
+
+  static const _cancelCodes = {
+    'popup-closed-by-user',
+    'cancelled-popup-request',
+    'web-context-canceled',
+    'web-context-cancelled',
+    'canceled',
+  };
+
+  // Failures used to vanish: tapping the button and nothing happening.
+  Future<void> _signIn(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final message = context.tr('login.failed');
+    try {
+      await context.read<AuthProvider>().signInWithGoogle();
+    } on FirebaseAuthException catch (e) {
+      if (_cancelCodes.contains(e.code)) return;
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +53,7 @@ class LoginScreen extends StatelessWidget {
             ),
             const SizedBox(height: 40),
             FilledButton.icon(
-              onPressed: () => context.read<AuthProvider>().signInWithGoogle(),
+              onPressed: () => _signIn(context),
               icon: const Icon(Icons.login),
               label: Text(context.tr('login.signInWithGoogle')),
             ),

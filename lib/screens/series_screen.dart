@@ -6,6 +6,7 @@ import '../config/tmdb_config.dart';
 import '../config/constants.dart';
 import '../l10n/localization_context.dart';
 import '../utils/concurrency.dart';
+import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
 import '../logic/up_next.dart';
@@ -193,8 +194,9 @@ class _SeriesScreenState extends State<SeriesScreen>
   Future<_ShowEpisodesData> _resolveShowEpisodes(
     TmdbService tmdb,
     LibraryItem item,
+    bool localOnly,
   ) async {
-    final details = await tmdb.getTvDetails(item.tmdbId);
+    final details = await tmdb.getTvDetails(item.tmdbId, localOnly: localOnly);
     final episodesBySeason = List<List<EpisodeRef>?>.filled(
       details.seasons.length,
       null,
@@ -205,6 +207,7 @@ class _SeriesScreenState extends State<SeriesScreen>
       final seasonDetails = await tmdb.getSeasonDetails(
         item.tmdbId,
         details.seasons[i].seasonNumber,
+        localOnly: localOnly,
       );
       episodesBySeason[i] = seasonDetails.episodes;
     });
@@ -239,8 +242,9 @@ class _SeriesScreenState extends State<SeriesScreen>
   Future<_CalendarRow?> _resolveCalendarRow(
     TmdbService tmdb,
     LibraryItem item,
+    bool localOnly,
   ) async {
-    final details = await tmdb.getTvDetails(item.tmdbId);
+    final details = await tmdb.getTvDetails(item.tmdbId, localOnly: localOnly);
     final next = details.nextEpisodeToAir;
     if (next == null) return null;
     return _CalendarRow(
@@ -254,7 +258,8 @@ class _SeriesScreenState extends State<SeriesScreen>
   @override
   Widget build(BuildContext context) {
     context.watch<SettingsProvider>();
-    final tvItems = _tvItems(context.watch<LibraryProvider>().items);
+    final library = context.watch<LibraryProvider>();
+    final tvItems = _tvItems(library.items);
     final tmdb = context.read<TmdbService>();
 
     return Scaffold(
@@ -273,6 +278,7 @@ class _SeriesScreenState extends State<SeriesScreen>
         children: [
           _ToWatchTab(
             tvItems: tvItems,
+            isLoaded: library.isLoaded,
             tmdb: tmdb,
             resolveRow: _resolveShowEpisodes,
             viewMode: _viewMode,
@@ -280,6 +286,7 @@ class _SeriesScreenState extends State<SeriesScreen>
           ),
           _UpcomingTab(
             tvItems: tvItems,
+            isLoaded: library.isLoaded,
             tmdb: tmdb,
             resolveRow: _resolveCalendarRow,
             viewMode: _viewMode,
@@ -293,13 +300,17 @@ class _SeriesScreenState extends State<SeriesScreen>
 
 class _ToWatchTab extends StatefulWidget {
   final List<LibraryItem> tvItems;
+  // False until the library's first Firestore snapshot: an empty list then
+  // means "not loaded yet", not "no shows".
+  final bool isLoaded;
   final TmdbService tmdb;
-  final Future<_ShowEpisodesData> Function(TmdbService, LibraryItem) resolveRow;
+  final Future<_ShowEpisodesData> Function(TmdbService, LibraryItem, bool localOnly) resolveRow;
   final _ViewMode viewMode;
   final VoidCallback onToggleViewMode;
 
   const _ToWatchTab({
     required this.tvItems,
+    required this.isLoaded,
     required this.tmdb,
     required this.resolveRow,
     required this.viewMode,
@@ -344,20 +355,44 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     return _sortedCache = sorted;
   }
 
+  bool _hasResolvedInitial = false;
+
   @override
   void initState() {
     super.initState();
+    widget.tmdb.revision.addListener(_onTmdbRevision);
+    _maybeResolveInitial();
+  }
+
+  // Resolving the empty placeholder list from before the library loaded
+  // used to reveal the "add a show" message, then fill in show by show.
+  void _maybeResolveInitial() {
+    if (_hasResolvedInitial || !widget.isLoaded) return;
+    _hasResolvedInitial = true;
     _resolveVisible(isInitial: true);
   }
 
   @override
   void didUpdateWidget(covariant _ToWatchTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _resolveVisible(isInitial: false);
+    if (!_hasResolvedInitial) {
+      _maybeResolveInitial();
+      return;
+    }
+    // Only when the library itself changed — not on a view-mode toggle or
+    // any other rebuild of the parent.
+    if (!identical(oldWidget.tvItems, widget.tvItems)) {
+      _resolveVisible(isInitial: false);
+    }
+  }
+
+  void _onTmdbRevision() {
+    if (_hasResolvedInitial && mounted) _resolveVisible(isInitial: false);
   }
 
   @override
   void dispose() {
+    widget.tmdb.revision.removeListener(_onTmdbRevision);
     _scrollController.dispose();
     super.dispose();
   }
@@ -403,29 +438,30 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     _resolved.removeWhere((k, _) => !allIds.contains(k));
     _settled.removeWhere((k) => !allIds.contains(k));
 
+    // Two passes (see loadTitles): shows whose episodes are on the device
+    // first, so the list paints once and in order; then the rest from TMDB.
     final visible = _sortedItems().take(_visibleCount).toList();
-    final future = forEachBounded(visible, 5, (item) async {
-      try {
-        final data = await widget.resolveRow(widget.tmdb, item);
-        if (mounted) {
-          setState(() {
-            _resolved[item.tmdbId] = data;
-            _settled.add(item.tmdbId);
-          });
-        }
-      } catch (_) {
-        if (mounted) setState(() => _settled.add(item.tmdbId));
-      }
-    });
+    final load = loadTitles<LibraryItem, _ShowEpisodesData>(
+      items: visible,
+      resolve: (item, localOnly) => widget.resolveRow(widget.tmdb, item, localOnly),
+      onResult: (item, data) {
+        _resolved[item.tmdbId] = data;
+        _settled.add(item.tmdbId);
+      },
+      onFailure: (item) => _settled.add(item.tmdbId),
+      repaint: () {
+        if (mounted) setState(() {});
+      },
+      // Each show is a details call plus one per season.
+      networkConcurrency: 5,
+    );
 
     if (isInitial) {
-      future
-          .timeout(const Duration(milliseconds: 1000), onTimeout: () {})
-          .whenComplete(() {
-            if (mounted) setState(() => _showContent = true);
-          });
+      load.readyToShow.whenComplete(() {
+        if (mounted) setState(() => _showContent = true);
+      });
     }
-    return future;
+    return load.done;
   }
 
   Future<void> _refresh() async {
@@ -479,7 +515,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     }.values.toList();
     await forEachBounded(needed, 4, (item) async {
       try {
-        final data = await widget.resolveRow(widget.tmdb, item);
+        final data = await widget.resolveRow(widget.tmdb, item, false);
         if (mounted) setState(() => _resolved[item.tmdbId] = data);
       } catch (_) {}
     });
@@ -556,6 +592,9 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
   Widget _buildBody(BuildContext context) {
     context.watch<SettingsProvider>();
+    if (!widget.isLoaded) {
+      return const PosterGridSkeleton(childAspectRatio: 0.67);
+    }
     if (widget.tvItems.isEmpty) {
       return ScrollableCenter(
         child: Text(
@@ -995,13 +1034,15 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
 class _UpcomingTab extends StatefulWidget {
   final List<LibraryItem> tvItems;
+  final bool isLoaded;
   final TmdbService tmdb;
-  final Future<_CalendarRow?> Function(TmdbService, LibraryItem) resolveRow;
+  final Future<_CalendarRow?> Function(TmdbService, LibraryItem, bool localOnly) resolveRow;
   final _ViewMode viewMode;
   final VoidCallback onToggleViewMode;
 
   const _UpcomingTab({
     required this.tvItems,
+    required this.isLoaded,
     required this.tmdb,
     required this.resolveRow,
     required this.viewMode,
@@ -1040,85 +1081,100 @@ class _UpcomingTabState extends State<_UpcomingTab> {
     return _sortedCache = sorted;
   }
 
+  bool _hasResolvedInitial = false;
+
   @override
   void initState() {
     super.initState();
-    _resolveVisible(isInitial: true);
+    widget.tmdb.revision.addListener(_onTmdbRevision);
+    _maybeResolveInitial();
+  }
+
+  void _maybeResolveInitial() {
+    if (_hasResolvedInitial || !widget.isLoaded) return;
+    _hasResolvedInitial = true;
+    _resolveAll(isInitial: true);
   }
 
   @override
   void didUpdateWidget(covariant _UpcomingTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _resolveVisible(isInitial: false);
+    if (!_hasResolvedInitial) {
+      _maybeResolveInitial();
+      return;
+    }
+    if (!identical(oldWidget.tvItems, widget.tvItems)) {
+      _resolveAll(isInitial: false);
+    }
+  }
+
+  void _onTmdbRevision() {
+    if (_hasResolvedInitial && mounted) _resolveAll(isInitial: false);
   }
 
   @override
   void dispose() {
+    widget.tmdb.revision.removeListener(_onTmdbRevision);
     _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _resolveVisible({required bool isInitial}) {
+  // Every followed show, not just the 20 most recently active ones: an
+  // upcoming episode of a show you haven't touched in a while used to stay
+  // hidden behind "load more". Show details are already loaded by the
+  // profile, so this is mostly memory reads.
+  Future<void> _resolveAll({required bool isInitial}) {
     final allIds = widget.tvItems.map((i) => i.tmdbId).toSet();
     _resolved.removeWhere((k, _) => !allIds.contains(k));
 
-    final visible = _sortedItems().take(_visibleCount).toList();
-    final future = forEachBounded(visible, 8, (item) async {
-      try {
-        final row = await widget.resolveRow(widget.tmdb, item);
-        if (row != null && mounted)
-          setState(() => _resolved[item.tmdbId] = row);
-      } catch (_) {}
-    });
+    final load = loadTitles<LibraryItem, _CalendarRow?>(
+      items: _sortedItems(),
+      resolve: (item, localOnly) => widget.resolveRow(widget.tmdb, item, localOnly),
+      onResult: (item, row) {
+        if (row != null) {
+          _resolved[item.tmdbId] = row;
+        } else {
+          _resolved.remove(item.tmdbId);
+        }
+      },
+      onFailure: (_) {},
+      repaint: () {
+        if (mounted) setState(() {});
+      },
+    );
 
     if (isInitial) {
-      future
-          .timeout(const Duration(milliseconds: 1000), onTimeout: () {})
-          .whenComplete(() {
-            if (mounted) setState(() => _showContent = true);
-          });
+      load.readyToShow.whenComplete(() {
+        if (mounted) setState(() => _showContent = true);
+      });
     }
-    return future;
+    return load.done;
   }
 
-  // Same one-at-a-time guard as the To Watch tab — see _growVisibleCount
-  // there for why overlapping page loads were a problem.
-  bool _loadingMoreItems = false;
-
-  bool get _hasMoreItems => _visibleCount < widget.tvItems.length;
+  // Pages over the upcoming episodes themselves now that every show is
+  // resolved up front.
+  bool get _hasMoreItems => _visibleCount < _resolved.length;
 
   void _growVisibleCount() {
-    if (_loadingMoreItems || !_hasMoreItems) return;
-    setState(() {
-      _loadingMoreItems = true;
-      _visibleCount += _pageSize;
-    });
-    _resolveVisible(isInitial: false).whenComplete(() {
-      if (mounted) setState(() => _loadingMoreItems = false);
-    });
+    if (!_hasMoreItems) return;
+    setState(() => _visibleCount += _pageSize);
   }
 
   Widget _loadMoreRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Center(
-        child: _loadingMoreItems
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : OutlinedButton(
-                onPressed: _growVisibleCount,
-                child: Text(context.tr('common.loadMore')),
-              ),
+        child: OutlinedButton(
+          onPressed: _growVisibleCount,
+          child: Text(context.tr('common.loadMore')),
+        ),
       ),
     );
   }
 
   Future<void> _refresh() async {
     widget.tmdb.clearCache();
-    await _resolveVisible(isInitial: false);
+    await _resolveAll(isInitial: false);
   }
 
   Widget _buildGroupHeader(
@@ -1241,6 +1297,9 @@ class _UpcomingTabState extends State<_UpcomingTab> {
 
   Widget _buildBody(BuildContext context) {
     context.watch<SettingsProvider>();
+    if (!widget.isLoaded) {
+      return const PosterGridSkeleton(childAspectRatio: 0.67);
+    }
     if (widget.tvItems.isEmpty) {
       return ScrollableCenter(
         child: Text(
@@ -1252,9 +1311,8 @@ class _UpcomingTabState extends State<_UpcomingTab> {
     if (!_showContent) {
       return const PosterGridSkeleton(childAspectRatio: 0.67);
     }
-    final rows =
+    final sortedRows =
         _sortedItems()
-            .take(_visibleCount)
             .map((i) => _resolved[i.tmdbId])
             .whereType<_CalendarRow>()
             .toList()
@@ -1266,6 +1324,7 @@ class _UpcomingTabState extends State<_UpcomingTab> {
             if (bDate == null) return -1;
             return aDate.compareTo(bDate);
           });
+    final rows = sortedRows.take(_visibleCount).toList();
     if (rows.isEmpty) {
       return ScrollableCenter(
         child: Text(

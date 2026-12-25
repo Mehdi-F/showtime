@@ -14,13 +14,26 @@ class ListsProvider extends ChangeNotifier {
   List<WatchList> get lists => _lists;
 
   void watch(String uid) {
-    if (_uid == uid) return;
-    _uid = uid;
+    if (_uid == uid && _subscription != null) return;
     _subscription?.cancel();
-    _subscription = _listsService.watchLists(uid).listen((lists) {
-      _lists = lists;
-      notifyListeners();
-    });
+    _uid = uid;
+    _subscription = _listsService.watchLists(uid).listen(
+      (lists) {
+        _lists = lists;
+        notifyListeners();
+      },
+      onError: (Object e) => debugPrint('Lists stream error: $e'),
+    );
+  }
+
+  /// See LibraryProvider.stop.
+  void stop([String? uid]) {
+    // A newer session (another account) may already be watching.
+    if (uid != null && uid != _uid) return;
+    _subscription?.cancel();
+    _subscription = null;
+    _uid = null;
+    _lists = [];
   }
 
   @override

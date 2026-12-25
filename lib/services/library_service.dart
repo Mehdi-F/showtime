@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/library_item.dart';
 
 class LibraryService {
@@ -9,10 +10,20 @@ class LibraryService {
   CollectionReference<Map<String, dynamic>> _libraryRef(String uid) =>
       _firestore.collection('users').doc(uid).collection('library');
 
+  // One malformed document used to fail the whole snapshot, so the library
+  // stopped updating; it's now skipped on its own.
   Stream<List<LibraryItem>> watchLibrary(String uid) {
-    return _libraryRef(uid).snapshots().map(
-          (snapshot) => snapshot.docs.map((doc) => LibraryItem.fromMap(doc.id, doc.data())).toList(),
-        );
+    return _libraryRef(uid).snapshots().map((snapshot) {
+      final items = <LibraryItem>[];
+      for (final doc in snapshot.docs) {
+        try {
+          items.add(LibraryItem.fromMap(doc.id, doc.data()));
+        } catch (e) {
+          debugPrint('Skipping library item ${doc.id}: $e');
+        }
+      }
+      return items;
+    });
   }
 
   Future<LibraryItem> addToLibrary({required String uid, required int tmdbId, required String type}) async {

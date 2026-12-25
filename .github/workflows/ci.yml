@@ -1,0 +1,61 @@
+name: CI
+
+# Checks every branch before it reaches main (main deploys straight to
+# GitHub Pages): analysis, tests, the web build and the Android build.
+on:
+  push:
+    branches-ignore: [main, gh-pages]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Pinned so a new Flutter release can't change or break the build
+      # without anyone noticing. Keep in sync with deploy.yml.
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.4
+          cache: true
+
+      - name: Flutter version
+        run: echo "::notice title=Flutter::$(flutter --version | head -1)"
+
+      - run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tests
+        run: flutter test
+
+      - name: Build web
+        run: flutter build web --release --base-href /showtime/ --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+
+      - name: Build Android
+        run: flutter build apk --release --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+
+      # pubspec.lock as resolved here, so it can be committed with the change.
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: always()
+        with:
+          name: pubspec-lock
+          path: pubspec.lock

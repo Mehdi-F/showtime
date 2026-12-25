@@ -58,10 +58,4 @@ class SettingsProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enableNotificationsKey, enabled);
   }
-
-  Future<void> clearCache() async {
-    // Placeholder for cache clearing logic (TMDB cache, etc.)
-    final prefs = await SharedPreferences.getInstance();
-    // This would also trigger a cache clear in TmdbService if needed
-  }
 }

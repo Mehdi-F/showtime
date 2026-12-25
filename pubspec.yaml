@@ -1,5 +1,5 @@
 name: showtime
-description: "A new Flutter project."
+description: "Suivi de séries et de films (web + Android)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -52,6 +52,8 @@ dependencies:
   timezone: ^0.9.4
   flutter_timezone: ^3.0.0
   home_widget: ^0.9.3
+  # IndexedDB access for the web build's TMDB cache (lib/services/body_store_web.dart).
+  idb_shim: ^2.6.0
 
 dev_dependencies:
   flutter_test:

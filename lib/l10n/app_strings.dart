@@ -74,6 +74,7 @@ class AppStrings {
       // Films
       'films.toWatch': 'À VOIR',
       'films.nothingToWatch': 'Aucun titre ne correspond à ce filtre.',
+      'films.trackMovie': 'Ajoute un film depuis Explorer pour le voir ici.',
 
       // Profile
       'profile.stats': 'STATISTIQUES',
@@ -115,6 +116,7 @@ class AppStrings {
 
       // Login
       'login.signInWithGoogle': 'Sign in with Google',
+      'login.failed': 'Connexion impossible. Réessaie.',
 
       // Settings
       'settings.title': 'Paramètres',
@@ -376,6 +378,7 @@ class AppStrings {
       // Films
       'films.toWatch': 'TO WATCH',
       'films.nothingToWatch': 'No titles match this filter.',
+      'films.trackMovie': 'Track a movie from Explorer to see it here.',
 
       // Profile
       'profile.stats': 'STATISTICS',
@@ -417,6 +420,7 @@ class AppStrings {
 
       // Login
       'login.signInWithGoogle': 'Sign in with Google',
+      'login.failed': 'Sign-in failed. Try again.',
 
       // Settings
       'settings.title': 'Settings',

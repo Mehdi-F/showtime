@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/library_export_service.dart';
+import '../services/reminder_sync.dart';
 import '../services/tmdb_service.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
@@ -32,7 +34,8 @@ class SettingsScreen extends StatelessWidget {
           ]),
           _buildSection(context, context.tr('settings.general'), [
             _buildLanguageOption(context),
-            _buildNotificationsOption(context),
+            // Reminders are Android-only: the web build can't schedule them.
+            if (!kIsWeb) _buildNotificationsOption(context),
           ]),
           _buildSection(context, context.tr('settings.data'), [
             _buildExportTile(context),
@@ -152,7 +155,14 @@ class SettingsScreen extends StatelessWidget {
           title: Text(context.tr('settings.notifications'), style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(context.tr('settings.notificationsDesc')),
           value: settings.enableNotifications,
-          onChanged: (value) => context.read<SettingsProvider>().setEnableNotifications(value),
+          onChanged: (value) async {
+            final library = context.read<LibraryProvider>();
+            final tmdb = context.read<TmdbService>();
+            await context.read<SettingsProvider>().setEnableNotifications(value);
+            // This switch used to be saved but never read: turning it off
+            // didn't stop anything. It now cancels or restores reminders.
+            await syncEpisodeReminders(items: library.items, tmdb: tmdb, enabled: value);
+          },
           activeColor: AppColors.accent,
           contentPadding: EdgeInsets.zero,
         ),
@@ -290,11 +300,14 @@ class SettingsScreen extends StatelessWidget {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(context.tr('common.cancel'))),
           TextButton(
-            onPressed: () {
-              context.read<SettingsProvider>().clearCache();
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final tmdb = context.read<TmdbService>();
+              final done = context.tr('settings.cacheClear');
               Navigator.pop(context);
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(context.tr('settings.cacheClear')), duration: const Duration(seconds: 2)));
+              // Used to call an empty placeholder: the button did nothing.
+              await tmdb.wipeCache();
+              messenger.showSnackBar(SnackBar(content: Text(done), duration: const Duration(seconds: 2)));
             },
             child: Text(context.tr('common.delete')),
           ),

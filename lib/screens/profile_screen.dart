@@ -6,9 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/tmdb_config.dart';
-import '../config/constants.dart';
 import '../l10n/localization_context.dart';
-import '../utils/concurrency.dart';
+import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
 import '../models/library_item.dart';
@@ -37,9 +36,13 @@ import 'show_detail_screen.dart';
 import 'movie_detail_screen.dart';
 import 'year_recap_screen.dart';
 
-Future<_ResolvedItem> _resolveItem(TmdbService tmdb, LibraryItem item) async {
+Future<_ResolvedItem> _resolveItem(
+  TmdbService tmdb,
+  LibraryItem item, {
+  bool localOnly = false,
+}) async {
   if (item.type == 'tv') {
-    final details = await tmdb.getTvDetails(item.tmdbId);
+    final details = await tmdb.getTvDetails(item.tmdbId, localOnly: localOnly);
     final totalEpisodeCount = details.seasons.fold<int>(
       0,
       (sum, s) => sum + s.episodeCount,
@@ -55,7 +58,7 @@ Future<_ResolvedItem> _resolveItem(TmdbService tmdb, LibraryItem item) async {
       status: details.status,
     );
   } else {
-    final details = await tmdb.getMovieDetails(item.tmdbId);
+    final details = await tmdb.getMovieDetails(item.tmdbId, localOnly: localOnly);
     return _ResolvedItem(
       item: item,
       title: details.title,
@@ -278,27 +281,24 @@ class _ProfileBodyState extends State<_ProfileBody> {
   int _sortedVersion = -1;
   late _SortedLists _sortedLists = const _SortedLists.empty();
 
-  // Titles resolve one at a time, but calling setState per title rebuilt and
-  // re-sorted the whole profile on each one — that is what made the carousels
-  // visibly fill in item by item. Results are applied in batches instead.
-  Timer? _flushTimer;
-
-  void _scheduleFlush() {
-    if (!mounted || _flushTimer != null) return;
-    _flushTimer = Timer(const Duration(milliseconds: 120), _flush);
-  }
-
+  // Calling setState per title rebuilt and re-sorted the whole profile on
+  // each one — that is what made the carousels visibly fill in item by item.
+  // loadTitles calls this once per batch instead.
   void _flush() {
-    _flushTimer?.cancel();
-    _flushTimer = null;
     if (!mounted) return;
     setState(() => _resolvedVersion++);
   }
 
   @override
   void dispose() {
-    _flushTimer?.cancel();
+    widget.tmdb.revision.removeListener(_onTmdbRevision);
     super.dispose();
+  }
+
+  // A background refresh brought back newer TMDB data: re-read quietly
+  // (everything is in memory by then), no skeleton.
+  void _onTmdbRevision() {
+    if (_hasResolvedInitial && mounted) _resolveAll(widget.items, isInitial: false);
   }
 
   String _key(LibraryItem item) => '${item.type}:${item.tmdbId}';
@@ -316,6 +316,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   void initState() {
     super.initState();
+    widget.tmdb.revision.addListener(_onTmdbRevision);
     _loadCachedStats();
     _maybeResolveInitial();
     _maybeAutoShowRecap();
@@ -347,14 +348,19 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   // Paints the last session's real numbers immediately instead of a bare
-  // zero while the network catches up. Skipped if this batch has already
-  // fully settled by the time it resolves — fresh data always wins.
+  // zero while the network catches up. Skipped if this session already
+  // computed real numbers by the time it resolves — fresh data always wins.
+  // (This used to check `_allSettled`, which is also true while the library
+  // hasn't loaded yet — zero titles, zero settled — so on a normal cold
+  // start the saved numbers were thrown away and the profile showed 0.)
+  bool _hasLiveStats = false;
+
   Future<void> _loadCachedStats() async {
     final uid = widget.user?.uid;
     if (uid == null) return;
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('$_statsPrefsPrefix$uid');
-    if (raw == null || !mounted || _allSettled) return;
+    if (raw == null || !mounted || _hasLiveStats) return;
     setState(
       () => _lastSnapshot = _ProfileStatsSnapshot.fromJson(
         jsonDecode(raw) as Map<String, dynamic>,
@@ -396,51 +402,37 @@ class _ProfileBodyState extends State<_ProfileBody> {
     }
   }
 
-  // Each title resolves and renders independently the moment it's ready,
-  // instead of the old all-or-nothing Future.wait that held the entire
-  // profile back on the single slowest/cold-cache title. On first load we
-  // still give the batch a brief head start so a warm cache paints in one
-  // shot with no skeleton flash at all, while a cold one shows whatever's
-  // ready after 600ms and lets the rest pop in.
+  // Two passes (see loadTitles): everything already on the device first, so
+  // the profile paints once, complete and in order; then whatever is
+  // missing from TMDB, with retries. Results are applied in batches.
   Future<void> _resolveAll(List<LibraryItem> items, {required bool isInitial}) {
     final keys = items.map(_key).toSet();
     _resolved.removeWhere((k, _) => !keys.contains(k));
     _settled.removeWhere((k) => !keys.contains(k));
-
-    // Bounded concurrency: firing one TMDB request per library title at once
-    // (the old behavior) hit TMDB's rate limit on any sizeable library, so
-    // most titles silently failed (caught below) and only came back once the
-    // user pulled to refresh and got lucky with a smaller retry batch.
     _resolvedVersion++;
-    final all = forEachBounded(items, 8, (item) async {
-      final key = _key(item);
-      try {
-        final r = await _resolveItem(widget.tmdb, item);
-        if (!mounted) return;
-        _resolved[key] = r;
-        _settled.add(key);
-        _scheduleFlush();
-      } catch (_) {
-        // A single title failing to load (TMDB hiccup) shouldn't block the
-        // rest of the profile from rendering — but it still counts as
-        // "settled" so the stats snapshot isn't stuck waiting forever.
-        if (!mounted) return;
-        _settled.add(key);
-        _scheduleFlush();
-      }
-    });
+
+    final load = loadTitles<LibraryItem, _ResolvedItem>(
+      items: items,
+      resolve: (item, localOnly) => _resolveItem(widget.tmdb, item, localOnly: localOnly),
+      onResult: (item, r) {
+        _resolved[_key(item)] = r;
+        _settled.add(_key(item));
+      },
+      // A title that can't load still counts as settled, so the stats
+      // snapshot isn't stuck waiting on it forever.
+      onFailure: (item) => _settled.add(_key(item)),
+      repaint: _flush,
+    );
     if (isInitial) {
-      all
-          .timeout(AppConstants.initialLoadTimeout, onTimeout: () {})
-          .whenComplete(() {
-            if (mounted) setState(() => _showContent = true);
-          });
+      load.readyToShow.whenComplete(() {
+        if (mounted) setState(() => _showContent = true);
+      });
     }
-    unawaited(all.whenComplete(() {
+    unawaited(load.done.whenComplete(() {
       _flush();
       _saveStatsSnapshot();
     }));
-    return all;
+    return load.done;
   }
 
   Future<void> _refresh() async {
@@ -609,7 +601,10 @@ class _ProfileBodyState extends State<_ProfileBody> {
     final statsSnapshot = _allSettled
         ? _computeStatsSnapshot(resolved)
         : _lastSnapshot ?? const _ProfileStatsSnapshot.empty();
-    if (_allSettled) _lastSnapshot = statsSnapshot;
+    if (_allSettled) {
+      _lastSnapshot = statsSnapshot;
+      _hasLiveStats = true;
+    }
 
     String? liveBannerBackdrop;
     if (resolved.isNotEmpty) {
@@ -1084,8 +1079,10 @@ class _StatColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // Starts at the real value (no count-up from 0 on every visit);
+        // later changes still animate from the old number to the new one.
         TweenAnimationBuilder<int>(
-          tween: IntTween(begin: 0, end: value),
+          tween: IntTween(end: value),
           duration: const Duration(milliseconds: 700),
           curve: Curves.easeOutCubic,
           builder: (context, animatedValue, child) => Text(
@@ -1958,16 +1955,7 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
 
   // Same batching as _ProfileBodyState: one rebuild per batch of resolved
   // titles rather than one per title.
-  Timer? _flushTimer;
-
-  void _scheduleFlush() {
-    if (!mounted || _flushTimer != null) return;
-    _flushTimer = Timer(const Duration(milliseconds: 120), _flush);
-  }
-
   void _flush() {
-    _flushTimer?.cancel();
-    _flushTimer = null;
     if (mounted) setState(() {});
   }
 
@@ -1999,46 +1987,34 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
   @override
   void dispose() {
     _subscription?.cancel();
-    _flushTimer?.cancel();
     super.dispose();
   }
 
-  // Same progressive-resolution approach as ProfileScreen: each title
-  // renders as soon as it resolves instead of the whole profile waiting on
-  // Future.wait, and — unlike the old StreamBuilder+FutureBuilder nesting —
-  // resolving isn't rebuilt from scratch on every single Firestore emission.
+  // Same two-pass resolution as ProfileScreen (see loadTitles), and — unlike
+  // the old StreamBuilder+FutureBuilder nesting — not rebuilt from scratch on
+  // every single Firestore emission.
   Future<void> _resolveAll(List<LibraryItem> items, {required bool isInitial}) {
     final tmdb = context.read<TmdbService>();
     final keys = items.map(_key).toSet();
     _resolved.removeWhere((k, _) => !keys.contains(k));
     _settled.removeWhere((k) => !keys.contains(k));
 
-    final all = forEachBounded(items, 8, (item) async {
-      final key = _key(item);
-      try {
-        final r = await _resolveItem(tmdb, item);
-        if (!mounted) return;
-        _resolved[key] = r;
-        _settled.add(key);
-        _scheduleFlush();
-      } catch (_) {
-        // A single title failing to load (TMDB hiccup) shouldn't block the
-        // rest of the profile from rendering — but it still counts as
-        // "settled" so the stats snapshot isn't stuck waiting forever.
-        if (!mounted) return;
-        _settled.add(key);
-        _scheduleFlush();
-      }
-    });
+    final load = loadTitles<LibraryItem, _ResolvedItem>(
+      items: items,
+      resolve: (item, localOnly) => _resolveItem(tmdb, item, localOnly: localOnly),
+      onResult: (item, r) {
+        _resolved[_key(item)] = r;
+        _settled.add(_key(item));
+      },
+      onFailure: (item) => _settled.add(_key(item)),
+      repaint: _flush,
+    );
     if (isInitial) {
-      all
-          .timeout(AppConstants.initialLoadTimeout, onTimeout: () {})
-          .whenComplete(() {
-            if (mounted) setState(() => _showContent = true);
-          });
+      load.readyToShow.whenComplete(() {
+        if (mounted) setState(() => _showContent = true);
+      });
     }
-    unawaited(all.whenComplete(_flush));
-    return all;
+    return load.done;
   }
 
   Future<void> _refresh() async {

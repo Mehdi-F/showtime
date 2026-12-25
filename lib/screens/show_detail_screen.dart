@@ -11,6 +11,7 @@ import '../models/library_item.dart';
 import '../models/tmdb_models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/settings_provider.dart';
 import '../services/library_service.dart';
 import '../services/notification_service.dart';
 import '../services/tmdb_service.dart';
@@ -176,8 +177,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   Future<void> _syncNotification() async {
     final item = _libraryItem;
     final details = _details;
-    if (item == null || details == null || !_notificationsEnabled) return;
-    final airDate = _nextEpisode?.airDate;
+    if (item == null || details == null || !_notificationsEnabled || !mounted) return;
+    if (!context.read<SettingsProvider>().enableNotifications) return;
+    // The next episode to *air*. This used the next unwatched episode, which
+    // by definition has already aired — so its "evening before" was always
+    // in the past and no reminder was ever scheduled.
+    final airDate = details.nextEpisodeToAir?.airDate;
     if (airDate == null) {
       await NotificationService.instance.cancelShowReminder(item.tmdbId);
       return;
@@ -192,6 +197,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   Future<void> _toggleNotifications() async {
     final newValue = !_notificationsEnabled;
     if (newValue) {
+      // Turning a bell on is an explicit "remind me": make sure the global
+      // switch in Settings isn't silently blocking it.
+      final settings = context.read<SettingsProvider>();
+      if (!settings.enableNotifications) await settings.setEnableNotifications(true);
       final granted = await NotificationService.instance.requestPermission();
       if (!granted) {
         if (mounted) {
@@ -1306,7 +1315,9 @@ class _ShowBanner extends StatelessWidget {
                           ),
                           onPressed: onToggleFavorite,
                         ),
-                      if (followed)
+                      // Reminders can't be scheduled from the web build, so
+                      // the bell would toggle without ever doing anything.
+                      if (followed && NotificationService.isSupported)
                         IconButton(
                           icon: AnimatedSwitcher(
                             duration: const Duration(milliseconds: 200),

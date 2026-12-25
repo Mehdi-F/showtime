@@ -13,7 +13,7 @@ import '../providers/library_provider.dart';
 import '../services/library_service.dart';
 import '../services/tmdb_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/concurrency.dart';
+import '../utils/title_loader.dart';
 import '../widgets/animations.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/fade_in_entry.dart';
@@ -71,8 +71,12 @@ class _FilmsScreenState extends State<FilmsScreen>
     await prefs.setString(_prefsKey, newMode.name);
   }
 
-  Future<_MovieRow> _resolveRow(TmdbService tmdb, LibraryItem item) async {
-    final details = await tmdb.getMovieDetails(item.tmdbId);
+  Future<_MovieRow> _resolveRow(
+    TmdbService tmdb,
+    LibraryItem item,
+    bool localOnly,
+  ) async {
+    final details = await tmdb.getMovieDetails(item.tmdbId, localOnly: localOnly);
     return _MovieRow(item: item, details: details);
   }
 
@@ -87,7 +91,8 @@ class _FilmsScreenState extends State<FilmsScreen>
     context.watch<SettingsProvider>();
     // Unfiltered: keeps list identity stable so _ToWatchTab can skip
     // re-resolving on unrelated rebuilds (see didUpdateWidget below).
-    final libraryItems = context.watch<LibraryProvider>().items;
+    final library = context.watch<LibraryProvider>();
+    final libraryItems = library.items;
     final tmdb = context.read<TmdbService>();
 
     return Scaffold(
@@ -100,6 +105,7 @@ class _FilmsScreenState extends State<FilmsScreen>
       ),
       body: _ToWatchTab(
         libraryItems: libraryItems,
+        isLoaded: library.isLoaded,
         tmdb: tmdb,
         resolveRow: _resolveRow,
         viewMode: _viewMode,
@@ -111,13 +117,17 @@ class _FilmsScreenState extends State<FilmsScreen>
 
 class _ToWatchTab extends StatefulWidget {
   final List<LibraryItem> libraryItems;
+  // False until the library's first Firestore snapshot: an empty list then
+  // means "not loaded yet", not "no films".
+  final bool isLoaded;
   final TmdbService tmdb;
-  final Future<_MovieRow> Function(TmdbService, LibraryItem) resolveRow;
+  final Future<_MovieRow> Function(TmdbService, LibraryItem, bool localOnly) resolveRow;
   final _ViewMode viewMode;
   final VoidCallback onToggleViewMode;
 
   const _ToWatchTab({
     required this.libraryItems,
+    required this.isLoaded,
     required this.tmdb,
     required this.resolveRow,
     required this.viewMode,
@@ -143,16 +153,31 @@ class _ToWatchTabState extends State<_ToWatchTab> {
   List<LibraryItem> get _movieItems =>
       widget.libraryItems.where((i) => i.type == 'movie').toList();
 
+  bool _hasResolvedInitial = false;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    widget.tmdb.revision.addListener(_onTmdbRevision);
+    _maybeResolveInitial();
+  }
+
+  // Resolving the empty placeholder list from before the library loaded
+  // used to reveal the "no films" message, then fill in title by title.
+  void _maybeResolveInitial() {
+    if (_hasResolvedInitial || !widget.isLoaded) return;
+    _hasResolvedInitial = true;
     _resolveAll(_movieItems, isInitial: true);
   }
 
   @override
   void didUpdateWidget(covariant _ToWatchTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!_hasResolvedInitial) {
+      _maybeResolveInitial();
+      return;
+    }
     // Only reresolve when the library itself changed, not on every rebuild.
     if (!identical(oldWidget.libraryItems, widget.libraryItems)) {
       _resolveAll(_movieItems, isInitial: false);
@@ -160,41 +185,43 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     }
   }
 
+  void _onTmdbRevision() {
+    if (_hasResolvedInitial && mounted) _resolveAll(_movieItems, isInitial: false);
+  }
+
   @override
   void dispose() {
+    widget.tmdb.revision.removeListener(_onTmdbRevision);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
 
-  // Each title resolves and renders independently, bounded to 8 concurrent
-  // requests so a large library doesn't hit TMDB's rate limit.
+  // Two passes (see loadTitles): what's on the device first, so the list
+  // paints once and in order; then what's missing, from TMDB.
   Future<void> _resolveAll(List<LibraryItem> items, {required bool isInitial}) {
     final keys = items.map((i) => i.tmdbId).toSet();
     _resolved.removeWhere((k, _) => !keys.contains(k));
     _settled.removeWhere((k) => !keys.contains(k));
 
-    final all = forEachBounded(items, 8, (item) async {
-      try {
-        final row = await widget.resolveRow(widget.tmdb, item);
-        if (mounted) {
-          setState(() {
-            _resolved[item.tmdbId] = row;
-            _settled.add(item.tmdbId);
-          });
-        }
-      } catch (_) {
-        if (mounted) setState(() => _settled.add(item.tmdbId));
-      }
-    });
+    final load = loadTitles<LibraryItem, _MovieRow>(
+      items: items,
+      resolve: (item, localOnly) => widget.resolveRow(widget.tmdb, item, localOnly),
+      onResult: (item, row) {
+        _resolved[item.tmdbId] = row;
+        _settled.add(item.tmdbId);
+      },
+      onFailure: (item) => _settled.add(item.tmdbId),
+      repaint: () {
+        if (mounted) setState(() {});
+      },
+    );
     if (isInitial) {
-      all
-          .timeout(AppConstants.initialLoadTimeout, onTimeout: () {})
-          .whenComplete(() {
-            if (mounted) setState(() => _showContent = true);
-          });
+      load.readyToShow.whenComplete(() {
+        if (mounted) setState(() => _showContent = true);
+      });
     }
-    return all;
+    return load.done;
   }
 
   Future<void> _refresh() async {
@@ -249,20 +276,20 @@ class _ToWatchTabState extends State<_ToWatchTab> {
 
   Widget _buildBody() {
     final movieItems = _movieItems;
+    final skeleton = widget.viewMode == _ViewMode.grid
+        ? const PosterGridSkeleton(childAspectRatio: 0.67)
+        : const MediaListSkeleton();
+    if (!widget.isLoaded) return skeleton;
     if (movieItems.isEmpty) {
       return ScrollableCenter(
         child: Text(
-          context.tr('series.trackShow'),
+          context.tr('films.trackMovie'),
           style: TextStyle(color: context.colorTextSecondary),
         ),
       );
     }
     context.watch<SettingsProvider>();
-    if (!_showContent) {
-      return widget.viewMode == _ViewMode.grid
-          ? const PosterGridSkeleton(childAspectRatio: 0.67)
-          : const MediaListSkeleton();
-    }
+    if (!_showContent) return skeleton;
     final rows =
         movieItems
             .map((i) => _resolved[i.tmdbId])

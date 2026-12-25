@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/watch_list.dart';
 
 class ListsService {
@@ -10,10 +11,17 @@ class ListsService {
       _firestore.collection('users').doc(uid).collection('lists');
 
   Stream<List<WatchList>> watchLists(String uid) {
-    return _listsRef(uid).snapshots().map(
-          (snapshot) => snapshot.docs.map((doc) => WatchList.fromMap(doc.id, doc.data())).toList()
-            ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
-        );
+    return _listsRef(uid).snapshots().map((snapshot) {
+      final lists = <WatchList>[];
+      for (final doc in snapshot.docs) {
+        try {
+          lists.add(WatchList.fromMap(doc.id, doc.data()));
+        } catch (e) {
+          debugPrint('Skipping list ${doc.id}: $e');
+        }
+      }
+      return lists..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    });
   }
 
   Future<String> createList({required String uid, required String name}) async {

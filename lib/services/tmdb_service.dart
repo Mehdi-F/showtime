@@ -1,53 +1,86 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/tmdb_config.dart';
 import '../config/constants.dart';
 import '../models/tmdb_models.dart';
 import '../exceptions/app_exception.dart';
+import 'body_store.dart';
 
+/// Thrown by a `localOnly` lookup when this device has nothing stored for
+/// that title yet (or a pull-to-refresh asked to go back to TMDB).
+class NotCachedException implements Exception {
+  const NotCachedException();
+
+  @override
+  String toString() => 'NotCachedException';
+}
+
+class _Revalidation {
+  final String key;
+  final Uri uri;
+  final String label;
+
+  _Revalidation(this.key, this.uri, this.label);
+}
+
+/// TMDB client with a device cache for the per-title lookups (details,
+/// seasons, credits, recommendations, providers, images).
+///
+/// Those lookups are answered from what's stored on the device whenever
+/// something is stored, however old: the screen paints at once with it, and
+/// entries past their freshness window are re-fetched quietly in the
+/// background. When a background refresh brings back something different,
+/// [revision] ticks so screens can re-read without a loading state. Waiting
+/// on the network first (what this used to do once an entry was 6 hours
+/// old) is what made every launch rebuild the library title by title.
+///
+/// Search and the discover/trending/popular feeds are not cached here: they
+/// have their own refresh affordances and should always be fresh.
 class TmdbService {
   final http.Client _client;
-  Future<Directory>? _cacheDirFuture;
+  final BodyStore _store;
 
-  TmdbService({http.Client? client}) : _client = client ?? http.Client() {
-    // Fire-and-forget: by the time any request actually needs the disk
-    // cache, this has almost certainly already resolved.
-    unawaited(_cacheDir());
+  TmdbService({http.Client? client, BodyStore? store})
+      : _client = client ?? http.Client(),
+        _store = store ?? createBodyStore() {
     unawaited(_purgeLegacyPrefsCache());
   }
 
-  static const _prefsTtl = AppConstants.tmdbCacheTtl;
+  // Without this, a request on a slow/flaky connection could hang
+  // indefinitely instead of failing fast enough to fall back to cache.
+  static const _requestTimeout = AppConstants.tmdbRequestTimeout;
+
+  /// Ticks (debounced) after background refreshes changed data already
+  /// handed out this session. Screens listen to re-read quietly.
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
+  // Bodies already read this session, keyed like the device store.
+  final Map<String, String> _bodies = {};
+  // Network fetches in flight, so concurrent callers share one request.
+  final Map<String, Future<String>> _inflight = {};
+
+  // Set by pull-to-refresh: for a short while, lookups go to TMDB first.
+  DateTime? _networkFirstUntil;
+  bool get _networkFirst {
+    final until = _networkFirstUntil;
+    return until != null && DateTime.now().isBefore(until);
+  }
+
+  final Set<String> _revalidated = {};
+  final List<_Revalidation> _revalidationQueue = [];
+  int _activeRevalidations = 0;
+  // Background refreshes wait a moment so they don't compete with the
+  // launch itself (first paint, posters, titles that are truly missing).
+  final Future<void> _revalidationGate = Future<void>.delayed(const Duration(seconds: 3));
+  Timer? _announceTimer;
 
   /// Response bodies used to be cached in SharedPreferences. That store is
-  /// loaded in full into memory (and marshalled across the platform channel)
-  /// on every launch, so a large library's worth of cached TMDB JSON grew it
-  /// to ~100MB and the app started OOM'ing at startup before it could render.
-  /// Bodies now live in individual files under the app's cache directory,
-  /// which is read only on demand and can be reclaimed by the OS.
-  Future<Directory> _cacheDir() {
-    return _cacheDirFuture ??= () async {
-      final base = await getApplicationCacheDirectory();
-      final dir = Directory('${base.path}/tmdb_cache');
-      if (!await dir.exists()) await dir.create(recursive: true);
-      return dir;
-    }();
-  }
-
-  Future<File> _cacheFile(String key) async {
-    final dir = await _cacheDir();
-    // Keys contain slashes and query strings; hash them into a flat filename.
-    final name = md5.convert(utf8.encode(key)).toString();
-    return File('${dir.path}/$name');
-  }
-
-  /// Deletes the old SharedPreferences-backed cache left over from previous
-  /// versions, so existing installs shed that weight instead of carrying it
-  /// forever.
+  /// loaded in full into memory on every launch, so a large library's worth
+  /// of cached TMDB JSON grew it to ~100MB and the app started OOM'ing at
+  /// startup. This deletes those leftovers on installs that still have them.
   Future<void> _purgeLegacyPrefsCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -56,93 +89,191 @@ class TmdbService {
         await prefs.remove(key);
       }
     } catch (_) {
-      // Nothing to do — worst case the legacy entries stay until the OS or
-      // the user clears app storage.
+      // Worst case the legacy entries stay until app storage is cleared.
     }
   }
-  // Without this, a request on a slow/flaky connection could hang
-  // indefinitely instead of failing fast enough to fall back to cache below.
-  static const _requestTimeout = AppConstants.tmdbRequestTimeout;
 
-  // Per-id lookups (show/movie details, credits, similar, watch providers)
-  // are effectively static — every screen that shows a given title re-fetches
-  // it independently, so caching here means navigating between screens for
-  // the same title is instant instead of re-hitting TMDB every time. This is
-  // cached at two levels: in memory for the current session (instant, always
-  // fresh within the session) and on disk via SharedPreferences for a few
-  // hours (so a cold reload doesn't re-fetch everything from scratch). Search
-  // and the discover/trending/popular feeds are deliberately NOT cached here:
-  // they already have explicit pull-to-refresh affordances that should always
-  // hit the network fresh.
-  final Map<String, Future<String>> _memoryCache = {};
+  static Duration _freshFor(String key) {
+    if (key.startsWith('tv:')) return const Duration(hours: 12);
+    if (key.startsWith('season:')) return const Duration(hours: 24);
+    return const Duration(days: 7);
+  }
 
-  /// Drops all cached per-id lookups, in memory and on disk. Called by
-  /// screens' pull-to-refresh handlers so a manual refresh actually re-hits
-  /// TMDB instead of replaying cached data — otherwise "refresh" could never
-  /// surface a new episode, season, or status change for a title already
-  /// viewed this session.
+  /// Pull-to-refresh: forgets what this session read and goes back to TMDB
+  /// for the next minute, so a refresh can surface a new episode or season.
+  /// The device copy stays until it is replaced, so a refresh on a bad
+  /// connection never leaves the next launch with nothing.
   void clearCache() {
-    _memoryCache.clear();
-    unawaited(() async {
-      try {
-        final dir = await _cacheDir();
-        if (await dir.exists()) await dir.delete(recursive: true);
-        _cacheDirFuture = null;
-      } catch (_) {}
-    }());
+    _bodies.clear();
+    _networkFirstUntil = DateTime.now().add(const Duration(minutes: 1));
   }
 
-  Future<String> _cachedBody(String key, Uri uri, String errorLabel) {
-    final existing = _memoryCache[key];
-    if (existing != null) return existing;
-    // A failed fetch shouldn't be remembered — drop it so the next call
-    // actually retries instead of replaying the same rejection forever.
-    final future = _fetchBody(key, uri, errorLabel).catchError((Object e, StackTrace st) {
-      _memoryCache.remove(key);
-      throw e;
-    });
-    _memoryCache[key] = future;
-    return future;
+  /// Settings → "Vider le cache": deletes everything stored on the device.
+  Future<void> wipeCache() async {
+    _bodies.clear();
+    _revalidated.clear();
+    await _store.clear();
   }
 
-  Future<String> _fetchBody(String key, Uri uri, String errorLabel) async {
-    File? file;
-    String? cachedBody;
+  Future<StoredBody?> _readStored(String key) async {
     try {
-      file = await _cacheFile(key);
-      if (await file.exists()) {
-        cachedBody = await file.readAsString();
-        final age = DateTime.now().difference(await file.lastModified());
-        if (age < _prefsTtl) return cachedBody;
-      }
+      return await _store.read(key);
     } catch (_) {
-      cachedBody = null;
+      return null;
+    }
+  }
+
+  void _keep(String key, String body) {
+    _bodies[key] = body;
+    unawaited(_store.write(key, body).catchError((Object _) {}));
+  }
+
+  /// Season responses carry full crew and guest-star lists for every
+  /// episode, and image responses carry metadata for hundreds of files —
+  /// none of which the app reads. Dropping them before storing keeps a large
+  /// library's cache a fraction of the size.
+  @visibleForTesting
+  static String compactBody(String key, String body) {
+    final isSeason = key.startsWith('season:');
+    final isImages = key.startsWith('images:');
+    if (!isSeason && !isImages) return body;
+    try {
+      final json = jsonDecode(body);
+      if (json is! Map<String, dynamic>) return body;
+      if (isSeason) {
+        final episodes = json['episodes'];
+        if (episodes is List) {
+          for (final e in episodes) {
+            if (e is Map) {
+              e.remove('crew');
+              e.remove('guest_stars');
+            }
+          }
+        }
+      } else {
+        json.remove('logos');
+        for (final k in const ['backdrops', 'posters']) {
+          final list = json[k];
+          if (list is List) {
+            json[k] = [
+              for (final i in list)
+                if (i is Map && i['file_path'] != null) {'file_path': i['file_path']},
+            ];
+          }
+        }
+      }
+      return jsonEncode(json);
+    } catch (_) {
+      return body;
+    }
+  }
+
+  Future<String> _fetchNetwork(String key, Uri uri, String errorLabel) async {
+    final response = await _client.get(uri).timeout(_requestTimeout);
+    if (response.statusCode != 200) {
+      throw TmdbException('$errorLabel failed', statusCode: response.statusCode);
+    }
+    return compactBody(key, response.body);
+  }
+
+  Future<String> _cachedBody(String key, Uri uri, String errorLabel, {bool localOnly = false}) async {
+    final known = _bodies[key];
+    if (known != null) return known;
+
+    if (localOnly) {
+      if (_networkFirst) throw const NotCachedException();
+      final stored = await _readStored(key);
+      if (stored == null) throw const NotCachedException();
+      final body = _bodies[key] ??= stored.body;
+      _revalidateIfStale(key, uri, errorLabel, stored);
+      return body;
     }
 
+    // Block body on purpose: an arrow returning the removed Future would make
+    // whenComplete wait on itself.
+    return _inflight[key] ??= _load(key, uri, errorLabel).whenComplete(() {
+      _inflight.remove(key);
+    });
+  }
+
+  Future<String> _load(String key, Uri uri, String errorLabel) async {
+    final stored = await _readStored(key);
+    if (stored != null && !_networkFirst) {
+      _bodies[key] = stored.body;
+      _revalidateIfStale(key, uri, errorLabel, stored);
+      return stored.body;
+    }
     try {
-      final response = await _client.get(uri).timeout(_requestTimeout);
-      if (response.statusCode != 200) {
-        throw TmdbException('$errorLabel failed', statusCode: response.statusCode);
-      }
-      if (file != null) {
-        unawaited(file.writeAsString(response.body).catchError((_) => file!));
-      }
-      return response.body;
+      final body = await _fetchNetwork(key, uri, errorLabel);
+      _keep(key, body);
+      return body;
     } catch (e) {
-      // On a slow or flaky connection, a stale cached copy (even past its
-      // normal TTL) is far more useful than an outright failure — the title
-      // still opens, just with slightly older data, instead of erroring or
-      // silently vanishing from whatever list was showing it.
-      if (cachedBody != null) return cachedBody;
+      // On a slow or flaky connection, a stored copy (even past its
+      // freshness window) is far more useful than an outright failure.
+      if (stored != null) {
+        _bodies[key] = stored.body;
+        return stored.body;
+      }
       if (e is TmdbException) rethrow;
       throw TmdbException('$errorLabel failed: $e');
     }
   }
 
+  void _revalidateIfStale(String key, Uri uri, String errorLabel, StoredBody stored) {
+    if (DateTime.now().difference(stored.savedAt) < _freshFor(key)) return;
+    if (!_revalidated.add(key)) return;
+    _revalidationQueue.add(_Revalidation(key, uri, errorLabel));
+    _pumpRevalidations();
+  }
+
+  void _pumpRevalidations() {
+    while (_activeRevalidations < 3 && _revalidationQueue.isNotEmpty) {
+      final job = _revalidationQueue.removeAt(0);
+      _activeRevalidations++;
+      unawaited(_revalidate(job).whenComplete(() {
+        _activeRevalidations--;
+        _pumpRevalidations();
+      }));
+    }
+  }
+
+  Future<void> _revalidate(_Revalidation job) async {
+    await _revalidationGate;
+    try {
+      final body = await _fetchNetwork(job.key, job.uri, job.label);
+      final before = _bodies[job.key];
+      _keep(job.key, body);
+      if (before != null && before != body) _announceChange();
+    } catch (_) {
+      // The stored copy stays; the next launch tries again.
+    }
+  }
+
+  void _announceChange() {
+    _announceTimer ??= Timer(const Duration(seconds: 1), () {
+      _announceTimer = null;
+      revision.value++;
+    });
+  }
+
+  /// Parses a cached body; a body that no longer parses (corrupted, or an
+  /// unexpected payload) is dropped so the next call fetches a fresh one
+  /// instead of failing the same way forever.
+  T _parse<T>(String key, String body, T Function(Map<String, dynamic> json) parse) {
+    try {
+      return parse(jsonDecode(body) as Map<String, dynamic>);
+    } catch (e) {
+      _bodies.remove(key);
+      unawaited(_store.delete(key).catchError((Object _) {}));
+      throw TmdbException('Unreadable TMDB data for $key: $e');
+    }
+  }
+
+  Uri _uri(String path, [Map<String, String> extra = const {}]) =>
+      Uri.parse('${TmdbConfig.baseUrl}/$path').replace(queryParameters: {'api_key': TmdbConfig.apiKey, ...extra});
+
   Future<List<TmdbSearchResult>> search(String query) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/search/multi').replace(
-      queryParameters: {'api_key': TmdbConfig.apiKey, 'query': query},
-    );
+    final uri = _uri('search/multi', {'query': query});
 
     final response = await _client.get(uri).timeout(_requestTimeout);
     if (response.statusCode != 200) {
@@ -158,25 +289,29 @@ class TmdbService {
         .toList();
   }
 
-  Future<TvDetails> getTvDetails(int id) async {
-    final uri =
-        Uri.parse('${TmdbConfig.baseUrl}/tv/$id').replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('tv:$id', uri, 'TMDB tv details');
-    return TvDetails.fromJson(jsonDecode(body) as Map<String, dynamic>);
+  /// With [localOnly], answers only from this device (throws
+  /// [NotCachedException] otherwise) — used for the instant first paint.
+  Future<TvDetails> getTvDetails(int id, {bool localOnly = false}) async {
+    final key = 'tv:$id';
+    final body = await _cachedBody(key, _uri('tv/$id'), 'TMDB tv details', localOnly: localOnly);
+    return _parse(key, body, TvDetails.fromJson);
   }
 
-  Future<SeasonDetails> getSeasonDetails(int tvId, int seasonNumber) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/tv/$tvId/season/$seasonNumber')
-        .replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('season:$tvId:$seasonNumber', uri, 'TMDB season details');
-    return SeasonDetails.fromJson(jsonDecode(body) as Map<String, dynamic>);
+  Future<SeasonDetails> getSeasonDetails(int tvId, int seasonNumber, {bool localOnly = false}) async {
+    final key = 'season:$tvId:$seasonNumber';
+    final body = await _cachedBody(
+      key,
+      _uri('tv/$tvId/season/$seasonNumber'),
+      'TMDB season details',
+      localOnly: localOnly,
+    );
+    return _parse(key, body, SeasonDetails.fromJson);
   }
 
-  Future<MovieDetails> getMovieDetails(int id) async {
-    final uri =
-        Uri.parse('${TmdbConfig.baseUrl}/movie/$id').replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('movie:$id', uri, 'TMDB movie details');
-    return MovieDetails.fromJson(jsonDecode(body) as Map<String, dynamic>);
+  Future<MovieDetails> getMovieDetails(int id, {bool localOnly = false}) async {
+    final key = 'movie:$id';
+    final body = await _cachedBody(key, _uri('movie/$id'), 'TMDB movie details', localOnly: localOnly);
+    return _parse(key, body, MovieDetails.fromJson);
   }
 
   Future<List<CastMember>> getTvCredits(int id) => _getCredits('tv', id);
@@ -184,12 +319,15 @@ class TmdbService {
   Future<List<CastMember>> getMovieCredits(int id) => _getCredits('movie', id);
 
   Future<List<CastMember>> _getCredits(String mediaType, int id) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/$mediaType/$id/credits')
-        .replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('credits:$mediaType:$id', uri, 'TMDB $mediaType credits');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    final cast = decoded['cast'] as List<dynamic>? ?? [];
-    return cast.take(12).map((c) => CastMember.fromJson(c as Map<String, dynamic>)).toList();
+    final key = 'credits:$mediaType:$id';
+    final body = await _cachedBody(key, _uri('$mediaType/$id/credits'), 'TMDB $mediaType credits');
+    return _parse(key, body, (decoded) {
+      final cast = decoded['cast'] as List<dynamic>? ?? [];
+      return cast
+          .take(AppConstants.maxCastMembers)
+          .map((c) => CastMember.fromJson(c as Map<String, dynamic>))
+          .toList();
+    });
   }
 
   Future<List<SimilarMedia>> getSimilarTv(int id) => _getSimilar('tv', id);
@@ -197,12 +335,16 @@ class TmdbService {
   Future<List<SimilarMedia>> getSimilarMovies(int id) => _getSimilar('movie', id);
 
   Future<List<SimilarMedia>> _getSimilar(String mediaType, int id) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/$mediaType/$id/recommendations')
-        .replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('similar:$mediaType:$id', uri, 'TMDB $mediaType recommendations');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    final results = decoded['results'] as List<dynamic>? ?? [];
-    return results.map((r) => SimilarMedia.fromJson(r as Map<String, dynamic>, mediaType)).toList();
+    final key = 'similar:$mediaType:$id';
+    final body = await _cachedBody(
+      key,
+      _uri('$mediaType/$id/recommendations'),
+      'TMDB $mediaType recommendations',
+    );
+    return _parse(key, body, (decoded) {
+      final results = decoded['results'] as List<dynamic>? ?? [];
+      return results.map((r) => SimilarMedia.fromJson(r as Map<String, dynamic>, mediaType)).toList();
+    });
   }
 
   Future<List<SimilarMedia>> discoverMedia({
@@ -210,8 +352,7 @@ class TmdbService {
     required int page,
     required String sortBy,
   }) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/discover/$mediaType').replace(queryParameters: {
-      'api_key': TmdbConfig.apiKey,
+    final uri = _uri('discover/$mediaType', {
       'sort_by': sortBy,
       'page': '$page',
       'include_adult': 'false',
@@ -236,10 +377,7 @@ class TmdbService {
   Future<List<SimilarMedia>> getTopRatedTv({int page = 1}) => _getListEndpoint('tv/top_rated', 'tv', page: page);
 
   Future<List<SimilarMedia>> _getListEndpoint(String path, String mediaType, {int page = 1}) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/$path').replace(queryParameters: {
-      'api_key': TmdbConfig.apiKey,
-      'page': '$page',
-    });
+    final uri = _uri(path, {'page': '$page'});
     final response = await _client.get(uri).timeout(_requestTimeout);
     if (response.statusCode != 200) {
       throw TmdbException('$path failed', statusCode: response.statusCode);
@@ -254,15 +392,19 @@ class TmdbService {
   Future<List<WatchProvider>> getMovieWatchProviders(int id) => _getWatchProviders('movie', id);
 
   Future<List<WatchProvider>> _getWatchProviders(String mediaType, int id) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/$mediaType/$id/watch/providers')
-        .replace(queryParameters: {'api_key': TmdbConfig.apiKey});
-    final body = await _cachedBody('watch:$mediaType:$id', uri, 'TMDB $mediaType watch providers');
-    final decoded = jsonDecode(body) as Map<String, dynamic>;
-    final results = decoded['results'] as Map<String, dynamic>? ?? {};
-    final country = (results['FR'] ?? results['US']) as Map<String, dynamic>?;
-    if (country == null) return <WatchProvider>[];
-    final flatrate = country['flatrate'] as List<dynamic>? ?? [];
-    return flatrate.map((p) => WatchProvider.fromJson(p as Map<String, dynamic>)).toList();
+    final key = 'watch:$mediaType:$id';
+    final body = await _cachedBody(
+      key,
+      _uri('$mediaType/$id/watch/providers'),
+      'TMDB $mediaType watch providers',
+    );
+    return _parse(key, body, (decoded) {
+      final results = decoded['results'] as Map<String, dynamic>? ?? {};
+      final country = (results['FR'] ?? results['US']) as Map<String, dynamic>?;
+      if (country == null) return <WatchProvider>[];
+      final flatrate = country['flatrate'] as List<dynamic>? ?? [];
+      return flatrate.map((p) => WatchProvider.fromJson(p as Map<String, dynamic>)).toList();
+    });
   }
 
   Future<TitleImages> getTvImages(int id) => _getImages('tv', id);
@@ -270,9 +412,12 @@ class TmdbService {
   Future<TitleImages> getMovieImages(int id) => _getImages('movie', id);
 
   Future<TitleImages> _getImages(String mediaType, int id) async {
-    final uri = Uri.parse('${TmdbConfig.baseUrl}/$mediaType/$id/images')
-        .replace(queryParameters: {'api_key': TmdbConfig.apiKey, 'include_image_language': 'en,null'});
-    final body = await _cachedBody('images:$mediaType:$id', uri, 'TMDB $mediaType images');
-    return TitleImages.fromJson(jsonDecode(body) as Map<String, dynamic>);
+    final key = 'images:$mediaType:$id';
+    final body = await _cachedBody(
+      key,
+      _uri('$mediaType/$id/images', {'include_image_language': 'en,null'}),
+      'TMDB $mediaType images',
+    );
+    return _parse(key, body, TitleImages.fromJson);
   }
 }

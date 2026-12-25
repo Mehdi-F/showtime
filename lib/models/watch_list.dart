@@ -1,3 +1,5 @@
+import '../utils/date_utils.dart';
+
 class ListItemRef {
   final int tmdbId;
   final String type; // "tv" | "movie"
@@ -7,7 +9,7 @@ class ListItemRef {
   String get key => '${type}_$tmdbId';
 
   factory ListItemRef.fromMap(Map<String, dynamic> map) => ListItemRef(
-        tmdbId: map['tmdbId'] as int,
+        tmdbId: (map['tmdbId'] as num).toInt(),
         type: map['type'] as String,
       );
 
@@ -24,14 +26,23 @@ class WatchList {
 
   bool containsItem(int tmdbId, String type) => items.any((i) => i.tmdbId == tmdbId && i.type == type);
 
-  factory WatchList.fromMap(String id, Map<String, dynamic> map) => WatchList(
-        id: id,
-        name: map['name'] as String,
-        items: (map['items'] as List<dynamic>? ?? [])
-            .map((i) => ListItemRef.fromMap(Map<String, dynamic>.from(i as Map)))
-            .toList(),
-        createdAt: DateTime.parse(map['createdAt'] as String),
-      );
+  factory WatchList.fromMap(String id, Map<String, dynamic> map) {
+    final items = <ListItemRef>[];
+    for (final raw in map['items'] as List<dynamic>? ?? const []) {
+      if (raw is! Map) continue;
+      try {
+        items.add(ListItemRef.fromMap(Map<String, dynamic>.from(raw)));
+      } catch (_) {
+        // Skip a malformed entry rather than losing the whole list.
+      }
+    }
+    return WatchList(
+      id: id,
+      name: map['name'] as String? ?? '',
+      items: items,
+      createdAt: tryParseDateTime(map['createdAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
 
   Map<String, dynamic> toMap() => {
         'name': name,
