@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
   AppColors._();
@@ -58,7 +57,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
       surface: surface,
     ),
     scaffoldBackgroundColor: bg,
-    textTheme: GoogleFonts.interTextTheme(isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme),
+    fontFamily: 'Inter',
   );
 
   return base.copyWith(

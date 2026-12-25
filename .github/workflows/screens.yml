@@ -1,0 +1,44 @@
+name: Screens
+
+# Renders the main screens with sample data and prints them (base64) in the
+# log, to review the design without a device. Manual, or on design branches.
+on:
+  workflow_dispatch:
+  push:
+    branches: [polish]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.38.5
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Render
+        run: flutter test --update-goldens test_screens/
+
+      - name: Print screens
+        if: always()
+        run: |
+          for f in test_screens/goldens/*.png; do
+            [ -f "$f" ] || continue
+            echo "SHOT-BEGIN $(basename "$f")"
+            base64 -w 3000 "$f" | sed 's/^/SHOT-LINE /'
+            echo "SHOT-END"
+          done
