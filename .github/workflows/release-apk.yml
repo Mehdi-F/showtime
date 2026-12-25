@@ -26,13 +26,7 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.SHOWTIME_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.SHOWTIME_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error title=Signing key missing::Add the SHOWTIME_KEYSTORE_B64 and SHOWTIME_KEYSTORE_PASSWORD repository secrets, then re-run this workflow."
-            exit 1
-          fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/showtime.jks"
-          echo "SHOWTIME_KEYSTORE=$RUNNER_TEMP/showtime.jks" >> "$GITHUB_ENV"
+        run: ci/read_signing_key.sh "$RUNNER_TEMP/showtime.jks"
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -49,9 +43,8 @@ jobs:
 
       - run: flutter test
 
+      # The signing key and password come from the "Signing key" step.
       - name: Build APK
-        env:
-          SHOWTIME_KEYSTORE_PASSWORD: ${{ secrets.SHOWTIME_KEYSTORE_PASSWORD }}
         run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
 
       # Fails the build if the APK isn't signed with the Showtime key (a
