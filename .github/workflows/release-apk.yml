@@ -51,9 +51,10 @@ jobs:
       # debug-signed APK couldn't be installed over the previous one).
       - name: Check signature
         run: |
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk > cert.txt
-          grep -q "F8:CF:CD:91:DB:28:85:A8:9C:95:8C:94:B7:3C:9D:16:00:43:1A:F2:83:AC:51:E9:3F:4C:FA:D7:0B:B7:34:67" cert.txt \
-            || { cat cert.txt; echo "::error::APK not signed with the Showtime key"; exit 1; }
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee cert.txt
+          grep -qi "SHA-256 digest: f8cfcd91db2885a89c958c94b73c9d1600431af283ac51e93f4cfad70bb73467" cert.txt \
+            || { echo "::error::APK not signed with the Showtime key"; exit 1; }
 
       - name: Publish release
         env:
