@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/constants.dart';
-import '../exceptions/app_exception.dart';
 
 enum AppThemeMode { light, dark, auto }
 
