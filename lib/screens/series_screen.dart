@@ -1160,7 +1160,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${d.totalEpisodeCount} ${context.tr("count.episode")}',
+                  '${d.totalEpisodeCount} ${context.tr(d.totalEpisodeCount > 1 ? 'count.episodes' : 'count.episode')}',
                   style: TextStyle(
                     color: context.colorTextSecondary,
                     fontSize: 13,
@@ -1775,39 +1775,33 @@ class _EpisodeCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13, color: titleColor),
                   ),
-                  if (progress != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          for (final label in badgeLabels) ...[
-                            _buildBadge(context, label),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: AnimatedProgressBar(
-                                value: progress!,
-                                color: AppColors.accent,
-                                backgroundColor: context.colorSurfaceVariant,
-                              ),
+                  if (progress != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final label in badgeLabels) _buildBadge(context, label),
+                        if (progressLabel != null)
+                          Text(
+                            progressLabel!,
+                            style: TextStyle(
+                              color: context.colorTextSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (progressLabel != null) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              progressLabel!,
-                              style: TextStyle(
-                                color: context.colorTextSecondary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: AnimatedProgressBar(
+                        value: progress!,
+                        color: AppColors.accent,
+                        backgroundColor: context.colorSurfaceVariant,
                       ),
-                    )
+                    ),
+                  ]
                   else if (badgeLabels.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

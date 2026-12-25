@@ -55,8 +55,8 @@ void main() {
     expect(find.text('2E VISIONNAGE'), findsOneWidget);
     expect(find.text('12/26'), findsOneWidget);
 
-    final card = find.ancestor(of: find.text('12/26'), matching: find.byType(Row)).last;
-    final cardRow = find.ancestor(of: card, matching: find.byType(Row)).first;
+    // The badge's own row first, then the card's.
+    final cardRow = find.ancestor(of: find.text('12/26'), matching: find.byType(Row)).at(1);
     await tester.tap(find.descendant(of: cardRow, matching: find.byType(RoundCheck)));
     await settle(tester);
 
@@ -121,6 +121,7 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Il reste 14 épisodes'), findsOneWidget);
     await tester.tap(find.text('Tout marquer'));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Revisionnage terminé !'), findsOneWidget);
     await settle(tester);

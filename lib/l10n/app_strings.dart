@@ -294,6 +294,7 @@ class AppStrings {
 
       // Counts
       'count.episode': 'épisode',
+      'count.episodes': 'épisodes',
 
       // Weekdays
       'weekday.monday': 'LUNDI',
@@ -635,6 +636,7 @@ class AppStrings {
 
       // Counts
       'count.episode': 'episode',
+      'count.episodes': 'episodes',
 
       // Weekdays
       'weekday.monday': 'MONDAY',

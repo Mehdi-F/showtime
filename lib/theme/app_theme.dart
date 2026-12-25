@@ -80,6 +80,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
       elevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
+        fontFamily: 'Inter',
         color: textPrimary,
         fontSize: 20,
         fontWeight: FontWeight.w700,
@@ -91,6 +92,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
+          fontFamily: 'Inter',
           fontSize: 11,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           color: selected ? accentText : textSecondary,
@@ -116,8 +118,8 @@ ThemeData buildAppTheme({bool isDark = true}) {
       labelColor: textPrimary,
       unselectedLabelColor: textSecondary,
       indicatorColor: textPrimary,
-      labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+      labelStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13),
+      unselectedLabelStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: AppColors.accent,
@@ -133,20 +135,20 @@ ThemeData buildAppTheme({bool isDark = true}) {
       style: FilledButton.styleFrom(
         backgroundColor: AppColors.accent,
         foregroundColor: Colors.black,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: accentText,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: surfaceVariant,
       selectedColor: AppColors.accent,
-      labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700),
+      labelStyle: TextStyle(fontFamily: 'Inter', color: textPrimary, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: const TextStyle(fontFamily: 'Inter', color: Colors.black, fontWeight: FontWeight.w700),
       side: BorderSide.none,
     ),
   );

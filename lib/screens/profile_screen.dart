@@ -734,9 +734,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
             // card was always half off-screen and the labels were cut.
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: SizedBox(
-                height: 112,
+              child: IntrinsicHeight(
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Expanded(
                       child: _StatCard(
@@ -1244,14 +1244,23 @@ class _StatCard extends StatelessWidget {
               ),
             ],
           ),
-          const Spacer(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _TimeUnit(value: time.months, label: context.tr('time.months')),
-              _TimeUnit(value: time.days, label: context.tr('time.days')),
-              _TimeUnit(value: time.hours, label: context.tr('time.hours')),
-            ],
+          const SizedBox(height: 16),
+          // Shrinks to fit with Android's larger text sizes, where the three
+          // units no longer fit in half the screen.
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  _TimeUnit(value: time.months, label: context.tr('time.months')),
+                  const SizedBox(width: 14),
+                  _TimeUnit(value: time.days, label: context.tr('time.days')),
+                  const SizedBox(width: 14),
+                  _TimeUnit(value: time.hours, label: context.tr('time.hours')),
+                ],
+              ),
+            ),
           ),
         ],
       ),
