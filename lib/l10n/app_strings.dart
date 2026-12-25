@@ -228,6 +228,8 @@ class AppStrings {
       'list.deleteConfirm': 'sera définitivement supprimée.',
       'list.empty': 'Cette liste est vide.',
       'list.items': 'élément(s)',
+      'list.title': 'titre',
+      'list.titles': 'titres',
 
       // Import/Export
       'import.title': 'Importer depuis TV Time',
@@ -534,6 +536,8 @@ class AppStrings {
       'list.deleteConfirm': 'will be permanently deleted.',
       'list.empty': 'This list is empty.',
       'list.items': 'item(s)',
+      'list.title': 'title',
+      'list.titles': 'titles',
 
       // Import/Export
       'import.title': 'Import from TV Time',

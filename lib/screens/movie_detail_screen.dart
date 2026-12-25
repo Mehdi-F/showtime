@@ -325,7 +325,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     }
   }
 
-  String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';
+  // "28 févr. 2026" rather than "28/2/2026".
+  String _formatDate(DateTime date) => '${date.day} ${context.getMonths()[date.month - 1].toLowerCase()} ${date.year}';
 
   Widget _buildWatchedCard() {
     final watchedAt = _libraryItem?.watchedAt;

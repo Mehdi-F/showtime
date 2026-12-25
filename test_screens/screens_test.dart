@@ -263,7 +263,13 @@ Widget _app({required bool dark}) {
   final library = LibraryProvider(_FakeLibraryService(_libraryItems()))..watch('u1');
   final lists = ListsProvider(_FakeListsService())..watch('u1');
   final tmdb = TmdbService(
-    client: MockClient((request) async => http.Response('{"results":[]}', 200)),
+    client: MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/watch/providers')) return http.Response('{"results":{}}', 200);
+      if (path.endsWith('/credits')) return http.Response('{"cast":[]}', 200);
+      if (path.endsWith('/images')) return http.Response('{"backdrops":[],"posters":[]}', 200);
+      return http.Response('{"results":[]}', 200);
+    }),
     store: _tmdbFixtures(),
   );
   return MultiProvider(

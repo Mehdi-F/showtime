@@ -807,16 +807,17 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
   }
 
-  String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';
+  // "28 févr. 2026" rather than "28/2/2026".
+  String _formatDate(DateTime date) => '${date.day} ${context.getMonths()[date.month - 1].toLowerCase()} ${date.year}';
 
   Widget _buildAboutTab(TvDetails details) {
     final String? yearRange;
     if (details.firstAirYear == null) {
       yearRange = null;
     } else if (!details.isEnded) {
-      yearRange = '${details.firstAirYear} - présent';
+      yearRange = '${details.firstAirYear} – présent';
     } else if (details.lastAirYear != null && details.lastAirYear != details.firstAirYear) {
-      yearRange = '${details.firstAirYear} - ${details.lastAirYear}';
+      yearRange = '${details.firstAirYear} – ${details.lastAirYear}';
     } else {
       yearRange = '${details.firstAirYear}';
     }

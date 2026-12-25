@@ -111,7 +111,7 @@ class InfoCard extends StatelessWidget {
                 children: [
                   const Icon(Icons.star, color: AppColors.accent, size: 16),
                   const SizedBox(width: 4),
-                  Text('${(voteAverage / 2).toStringAsFixed(1)}/5',
+                  Text('${(voteAverage / 2).toStringAsFixed(1).replaceAll('.', ',')}/5',
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                 ],
               ),

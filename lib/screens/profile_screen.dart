@@ -1280,7 +1280,7 @@ class _ListCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '${list.items.length} ${context.tr('list.items')}',
+              '${list.items.length} ${context.tr(list.items.length > 1 ? 'list.titles' : 'list.title')}',
               style: TextStyle(
                 color: context.colorTextSecondary,
                 fontSize: 12,
