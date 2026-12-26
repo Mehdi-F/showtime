@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../ambiance/ambiance.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/settings_provider.dart';
@@ -31,6 +32,7 @@ class SettingsScreen extends StatelessWidget {
         children: [
           _buildSection(context, context.tr('settings.appearance'), [
             _buildThemeOption(context),
+            _buildAmbianceOption(context),
           ]),
           _buildSection(context, context.tr('settings.general'), [
             _buildLanguageOption(context),
@@ -103,13 +105,80 @@ class SettingsScreen extends StatelessWidget {
       label: Text(label),
       selected: selected,
       onSelected: (_) => context.read<SettingsProvider>().setThemeMode(mode),
-      selectedColor: AppColors.accent,
+      selectedColor: context.colorAccent,
       labelStyle: TextStyle(
         color: selected ? Colors.black : context.colorTextPrimary,
         fontWeight: FontWeight.w700,
       ),
       backgroundColor: context.colorSurfaceVariant,
       side: BorderSide.none,
+    );
+  }
+
+  Widget _buildAmbianceOption(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final choice = settings.ambianceChoice;
+    final now = settings.ambiance;
+    // On the calendar, says what it is showing: otherwise nothing tells
+    // "automatic" from "off" outside of the festive periods.
+    final hint = choice != null
+        ? context.tr('ambiance.hint')
+        : now == Ambiance.none
+            ? context.tr('ambiance.autoIdle')
+            : context.tr('ambiance.autoNow').replaceAll('{name}', context.tr(now.labelKey));
+    Widget chip(Ambiance? value, String label) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            avatar: value == null || value == Ambiance.none
+                ? null
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: value == Ambiance.pride ? null : value.accent,
+                      gradient: value == Ambiance.pride ? const SweepGradient(colors: prideColors) : null,
+                    ),
+                    child: const SizedBox.square(dimension: 14),
+                  ),
+            showCheckmark: false,
+            label: Text(label),
+            selected: choice == value,
+            onSelected: (_) => context.read<SettingsProvider>().setAmbiance(value),
+            selectedColor: context.colorAccent,
+            labelStyle: TextStyle(
+              color: choice == value ? Colors.black : context.colorTextPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+            backgroundColor: context.colorSurfaceVariant,
+            side: BorderSide.none,
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(context.tr('ambiance.title'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                chip(null, context.tr('ambiance.auto')),
+                chip(Ambiance.none, context.tr('ambiance.none')),
+                for (final period in ambiancePeriods) chip(period.ambiance, context.tr(period.ambiance.labelKey)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(hint, style: TextStyle(color: context.colorTextSecondary, fontSize: 13)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -163,7 +232,7 @@ class SettingsScreen extends StatelessWidget {
             // didn't stop anything. It now cancels or restores reminders.
             await syncEpisodeReminders(items: library.items, tmdb: tmdb, enabled: value);
           },
-          activeColor: AppColors.accent,
+          activeColor: context.colorAccent,
           contentPadding: EdgeInsets.zero,
         ),
       ),

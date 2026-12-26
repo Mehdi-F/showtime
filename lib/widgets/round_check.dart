@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../ambiance/ambiance.dart';
+import '../ambiance/ambiance_decor.dart';
 import '../theme/app_theme.dart';
 
 class RoundCheck extends StatelessWidget {
@@ -9,8 +11,14 @@ class RoundCheck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final done = context.ambiance == Ambiance.none ? Colors.greenAccent.shade400 : context.colorAccent;
     return GestureDetector(
-      onTap: onTap,
+      onTap: onTap == null
+          ? null
+          : () {
+              if (!checked) playAmbianceBurst(context);
+              onTap!();
+            },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
@@ -18,9 +26,9 @@ class RoundCheck extends StatelessWidget {
         height: 32,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: checked ? Colors.greenAccent.shade400 : Colors.transparent,
+          color: checked ? done : Colors.transparent,
           border: Border.all(
-            color: checked ? Colors.greenAccent.shade400 : context.colorTextSecondary,
+            color: checked ? done : context.colorTextSecondary,
             width: 2,
           ),
         ),

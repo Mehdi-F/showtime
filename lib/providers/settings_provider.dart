@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../ambiance/ambiance.dart';
 import '../config/constants.dart';
 
 enum AppThemeMode { light, dark, auto }
@@ -7,15 +8,22 @@ enum AppThemeMode { light, dark, auto }
 class SettingsProvider extends ChangeNotifier {
   static const _themeModeKey = 'settings_theme_mode';
   static const _languageKey = 'settings_language';
+  static const _ambianceKey = 'settings_ambiance';
   static const _enableNotificationsKey = 'settings_enable_notifications';
 
   AppThemeMode _themeMode = AppThemeMode.auto;
   String _language = 'fr'; // 'fr' or 'en'
   bool _enableNotifications = true;
+  Ambiance? _ambianceChoice; // null: follows the calendar
 
   AppThemeMode get themeMode => _themeMode;
   String get language => _language;
   bool get enableNotifications => _enableNotifications;
+
+  /// The one picked in the settings ([Ambiance.none]: turned off), or null to
+  /// follow the calendar.
+  Ambiance? get ambianceChoice => _ambianceChoice;
+  Ambiance get ambiance => _ambianceChoice ?? ambianceOn(ambianceClock());
 
   SettingsProvider() {
     _loadSettings();
@@ -26,6 +34,7 @@ class SettingsProvider extends ChangeNotifier {
     _themeMode = AppThemeMode.values[prefs.getInt(_themeModeKey) ?? 2]; // default to auto
     _language = prefs.getString(_languageKey) ?? 'fr';
     _enableNotifications = prefs.getBool(_enableNotificationsKey) ?? true;
+    _ambianceChoice = Ambiance.values.asNameMap()[prefs.getString(_ambianceKey)];
     notifyListeners();
   }
 
@@ -39,6 +48,17 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_themeModeKey, mode.index);
+  }
+
+  Future<void> setAmbiance(Ambiance? choice) async {
+    _ambianceChoice = choice;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (choice == null) {
+      await prefs.remove(_ambianceKey);
+    } else {
+      await prefs.setString(_ambianceKey, choice.name);
+    }
   }
 
   Future<void> setLanguage(String lang) async {

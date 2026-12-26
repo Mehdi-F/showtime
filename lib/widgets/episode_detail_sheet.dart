@@ -193,7 +193,7 @@ class _EpisodeDetailSheetState extends State<_EpisodeDetailSheet> {
                             width: width,
                             height: 3,
                             decoration: BoxDecoration(
-                              color: AppColors.accent,
+                              color: context.colorAccent,
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),

@@ -131,10 +131,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.of(context).pop(_RewatchChoice.rewatch),
-            child: const Row(children: [
-              Icon(Icons.replay, color: AppColors.accent),
-              SizedBox(width: 12),
-              Text('+1 Revu'),
+            child: Row(children: [
+              Icon(Icons.replay, color: context.colorAccent),
+              const SizedBox(width: 12),
+              const Text('+1 Revu'),
             ]),
           ),
           if (showWatchedOnce)

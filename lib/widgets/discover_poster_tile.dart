@@ -111,8 +111,8 @@ class DiscoverPosterTile extends StatelessWidget {
                     curve: Curves.easeOutCubic,
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
-                      color: followed ? AppColors.accent : Colors.black54,
-                      border: Border.all(color: AppColors.accent),
+                      color: followed ? context.colorAccent : Colors.black54,
+                      border: Border.all(color: context.colorAccent),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: AnimatedSwitcher(
@@ -121,7 +121,7 @@ class DiscoverPosterTile extends StatelessWidget {
                       child: Icon(
                         followed ? Icons.check : Icons.add,
                         key: ValueKey(followed),
-                        color: followed ? Colors.black : AppColors.accent,
+                        color: followed ? Colors.black : context.colorAccent,
                         size: 16,
                       ),
                     ),

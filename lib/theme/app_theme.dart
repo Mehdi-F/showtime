@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ambiance/ambiance.dart';
 
 class AppColors {
   AppColors._();
@@ -41,9 +42,13 @@ extension AppColorsContext on BuildContext {
   Color get colorTextPrimary => _isDarkMode ? AppColors.textPrimary : AppColors.lightTextPrimary;
   Color get colorTextSecondary => _isDarkMode ? AppColors.textSecondary : AppColors.lightTextSecondary;
 
+  /// The accent for fills: buttons, progress bars, badges. The app's yellow,
+  /// or the current ambiance's colour.
+  Color get colorAccent => ambiance.accent;
+
   /// The accent for text and icons drawn on the page background (links,
-  /// selected labels, small highlights). Fills keep [AppColors.accent].
-  Color get colorAccentText => _isDarkMode ? AppColors.accent : AppColors.accentInk;
+  /// selected labels, small highlights). Fills keep [colorAccent].
+  Color get colorAccentText => _isDarkMode ? ambiance.accent : ambiance.ink;
 
   /// "Today / tomorrow" highlight (orange) and "in a few weeks" (blue), with
   /// light-theme shades that stay readable on white.
@@ -51,26 +56,28 @@ extension AppColorsContext on BuildContext {
   Color get colorLater => _isDarkMode ? const Color(0xFF64B5F6) : const Color(0xFF1565C0);
 }
 
-ThemeData buildAppTheme({bool isDark = true}) {
+ThemeData buildAppTheme({bool isDark = true, Ambiance ambiance = Ambiance.none}) {
+  final accent = ambiance.accent;
   final bg = isDark ? AppColors.background : AppColors.lightBackground;
   final surface = isDark ? AppColors.surface : AppColors.lightSurface;
   final surfaceVariant = isDark ? AppColors.surfaceVariant : AppColors.lightSurfaceVariant;
   final textPrimary = isDark ? AppColors.textPrimary : AppColors.lightTextPrimary;
   final textSecondary = isDark ? AppColors.textSecondary : AppColors.lightTextSecondary;
   final dividerColor = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0);
-  final accentText = isDark ? AppColors.accent : AppColors.accentInk;
+  final accentText = isDark ? accent : ambiance.ink;
 
   final base = ThemeData(
     useMaterial3: true,
     brightness: isDark ? Brightness.dark : Brightness.light,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: AppColors.accent,
+      seedColor: accent,
       brightness: isDark ? Brightness.dark : Brightness.light,
-      primary: AppColors.accent,
+      primary: accent,
       surface: surface,
     ),
     scaffoldBackgroundColor: bg,
     fontFamily: 'Inter',
+    extensions: [AmbianceTheme(ambiance)],
   );
 
   return base.copyWith(
@@ -121,19 +128,19 @@ ThemeData buildAppTheme({bool isDark = true}) {
       labelStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13),
       unselectedLabelStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700, fontSize: 13),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: AppColors.accent,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: accent,
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) return AppColors.accent;
+        if (states.contains(WidgetState.selected)) return accent;
         return Colors.transparent;
       }),
       checkColor: const WidgetStatePropertyAll(Colors.black),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.accent,
+        backgroundColor: accent,
         foregroundColor: Colors.black,
         textStyle: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
       ),
@@ -146,7 +153,7 @@ ThemeData buildAppTheme({bool isDark = true}) {
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: surfaceVariant,
-      selectedColor: AppColors.accent,
+      selectedColor: accent,
       labelStyle: TextStyle(fontFamily: 'Inter', color: textPrimary, fontWeight: FontWeight.w600),
       secondaryLabelStyle: const TextStyle(fontFamily: 'Inter', color: Colors.black, fontWeight: FontWeight.w700),
       side: BorderSide.none,

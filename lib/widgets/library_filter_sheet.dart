@@ -101,7 +101,7 @@ class _LibraryFilterSheetState<T> extends State<_LibraryFilterSheet<T>> {
                         label: Text(_getSortLabel(context, option)),
                         selected: _sort == option,
                         onSelected: (_) => setState(() => _sort = option),
-                        selectedColor: AppColors.accent,
+                        selectedColor: context.colorAccent,
                         labelStyle: TextStyle(
                           color: _sort == option ? Colors.black : context.colorTextPrimary,
                           fontWeight: FontWeight.w700,
@@ -121,7 +121,7 @@ class _LibraryFilterSheetState<T> extends State<_LibraryFilterSheet<T>> {
                 groupValue: _filter,
                 onChanged: (v) => setState(() => _filter = v as T),
                 title: Text(widget.filterLabel(value)),
-                activeColor: AppColors.accent,
+                activeColor: context.colorAccent,
                 contentPadding: EdgeInsets.zero,
               ),
             const SizedBox(height: 16),
@@ -166,7 +166,7 @@ class LibraryFilterButton extends StatelessWidget {
   Widget build(BuildContext context) {
     context.watch<SettingsProvider>();
     return Material(
-      color: AppColors.accent,
+      color: context.colorAccent,
       borderRadius: BorderRadius.circular(24),
       elevation: 4,
       child: InkWell(

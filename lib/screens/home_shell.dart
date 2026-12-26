@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../ambiance/ambiance_decor.dart';
 import '../widgets/offline_banner.dart';
 import '../l10n/localization_context.dart';
 import '../providers/settings_provider.dart';
@@ -37,41 +38,51 @@ class _HomeShellState extends State<HomeShell> {
             child: IndexedStack(
               index: _index,
               children: [
+                // Animations rest while their tab is hidden.
                 for (var i = 0; i < _screens.length; i++)
-                  _visited.contains(i) ? _screens[i] : const SizedBox.shrink(),
+                  TickerMode(
+                    enabled: i == _index,
+                    child: _visited.contains(i) ? _screens[i] : const SizedBox.shrink(),
+                  ),
               ],
             ),
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() {
-          _index = i;
-          _visited.add(i);
-        }),
-        destinations: [
-          // Filled icon for the current tab, so the selection doesn't rest on
-          // colour alone.
-          NavigationDestination(
-            icon: const Icon(Icons.tv_outlined),
-            selectedIcon: const Icon(Icons.tv),
-            label: context.tr('nav.series'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.movie_outlined),
-            selectedIcon: const Icon(Icons.movie),
-            label: context.tr('nav.films'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.search),
-            selectedIcon: const Icon(Icons.manage_search),
-            label: context.tr('nav.explore'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline),
-            selectedIcon: const Icon(Icons.person),
-            label: context.tr('nav.profile'),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AmbianceStrip(),
+          NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) => setState(() {
+              _index = i;
+              _visited.add(i);
+            }),
+            destinations: [
+              // Filled icon for the current tab, so the selection doesn't rest on
+              // colour alone.
+              NavigationDestination(
+                icon: const Icon(Icons.tv_outlined),
+                selectedIcon: const Icon(Icons.tv),
+                label: context.tr('nav.series'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.movie_outlined),
+                selectedIcon: const Icon(Icons.movie),
+                label: context.tr('nav.films'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.search),
+                selectedIcon: const Icon(Icons.manage_search),
+                label: context.tr('nav.explore'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline),
+                selectedIcon: const Icon(Icons.person),
+                label: context.tr('nav.profile'),
+              ),
+            ],
           ),
         ],
       ),

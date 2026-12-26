@@ -174,7 +174,7 @@ class _CompareValue extends StatelessWidget {
           style: TextStyle(
             fontSize: 28,
             fontWeight: FontWeight.w900,
-            color: highlighted ? AppColors.accent : context.colorTextPrimary,
+            color: highlighted ? context.colorAccent : context.colorTextPrimary,
           ),
         ),
         Text(label, style: TextStyle(color: context.colorTextSecondary, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -249,7 +249,7 @@ class _ProgressLine extends StatelessWidget {
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(value: ratio, minHeight: 6, backgroundColor: context.colorSurface, color: AppColors.accent),
+            child: LinearProgressIndicator(value: ratio, minHeight: 6, backgroundColor: context.colorSurface, color: context.colorAccent),
           ),
         ),
         const SizedBox(width: 8),

@@ -13,7 +13,7 @@ class AddBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Material(
-        color: AppColors.accent,
+        color: context.colorAccent,
         child: InkWell(
           onTap: onTap,
           child: Padding(

@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showtime/ambiance/ambiance.dart';
 import 'package:showtime/logic/rewatch.dart';
 import 'package:showtime/models/library_item.dart';
 import 'package:showtime/models/rewatch_run.dart';
@@ -344,7 +345,14 @@ Future<void> loadTestFonts() async {
   }
 }
 
-Widget sampleApp({required bool dark, FakeLibraryService? service, double textScale = 1}) {
+/// [ambiance] is fixed, whatever the date: pictures and tests must not change
+/// at Christmas.
+Widget sampleApp({
+  required bool dark,
+  FakeLibraryService? service,
+  double textScale = 1,
+  Ambiance ambiance = Ambiance.none,
+}) {
   final fakeLibrary = service ?? FakeLibraryService(sampleLibrary());
   final library = LibraryProvider(fakeLibrary)..watch('u1');
   final lists = ListsProvider(_FakeListsService())..watch('u1');
@@ -374,8 +382,8 @@ Widget sampleApp({required bool dark, FakeLibraryService? service, double textSc
       key: const ValueKey('shot'),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(isDark: false),
-        darkTheme: buildAppTheme(isDark: true),
+        theme: buildAppTheme(isDark: false, ambiance: ambiance),
+        darkTheme: buildAppTheme(isDark: true, ambiance: ambiance),
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),

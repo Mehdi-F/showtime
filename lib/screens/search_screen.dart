@@ -194,7 +194,7 @@ class _SearchScreenState extends State<SearchScreen> {
           trailing: IconButton(
             icon: Icon(
               added ? Icons.check_circle : Icons.add_circle_outline,
-              color: added ? Colors.greenAccent : AppColors.accent,
+              color: added ? Colors.greenAccent : context.colorAccent,
             ),
             onPressed: () async {
               final library = context.read<LibraryService>();
@@ -422,7 +422,7 @@ class _BrowsePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.accent,
+      color: context.colorAccent,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),

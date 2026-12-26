@@ -65,7 +65,8 @@ void main() {
     await settle(tester);
     expect(recap, findsOneWidget);
     expect(find.text(empty), findsNothing);
-    expect(find.text('Ton année 2026 sur Showtime'), findsOneWidget);
+    expect(find.text('Ton année'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
     expect(await shown(), isTrue);
   });
 
@@ -91,6 +92,64 @@ void main() {
     await settle(tester);
     expect(recap, findsNothing);
   });
+
+  // Two episodes a day in March, one a month otherwise, and the films.
+  List<LibraryItem> fullYear() => [
+        ..._filmsWatchedIn(2026),
+        for (final i in sampleLibrary())
+          if (i.type == 'tv')
+            LibraryItem.fromMap(i.docId, {
+              ...i.toMap(),
+              'episodeWatchedAt': {
+                for (final (n, key) in i.watchedEpisodes.keys.indexed)
+                  key: DateTime(2026, n.isEven ? 3 : 1 + n % 12, 1 + n % 28, 21).toIso8601String(),
+              },
+            }),
+      ];
+
+  for (final (scale, size) in [(1.0, const Size(390, 844)), (1.5, const Size(340, 600))]) {
+    testWidgets('plays to the end by itself at ${scale}x', (tester) async {
+      SharedPreferences.setMockInitialValues({'recap_shown_2026': true});
+      final service = _LateLibraryService(fullYear());
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(sampleApp(dark: true, service: service, textScale: scale));
+      service.ready.complete();
+      await settle(tester);
+      tester.state<NavigatorState>(find.byType(Navigator).first).push(
+            MaterialPageRoute<void>(builder: (_) => const YearRecapScreen(year: 2026)),
+          );
+      final seen = <String>{};
+      for (var i = 0; i < 90 * 10 && find.text('Revoir').evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        for (final text in ['Ton année', 'épisodes', 'films', 'Séries terminées', 'devant l\'écran, mis bout à bout.']) {
+          if (find.text(text).evaluate().isNotEmpty) seen.add(text);
+        }
+      }
+      expect(seen, hasLength(5));
+      expect(find.text('Une année Showtime'), findsOneWidget);
+
+      await settle(tester);
+      await tester.tap(find.text('Revoir'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Ton année'), findsOneWidget);
+
+      // Right side: next scene. Left side: back to the previous one.
+      await tester.tapAt(Offset(size.width * .8, size.height * .5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('épisodes'), findsOneWidget);
+      await tester.tapAt(Offset(size.width * .1, size.height * .5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Ton année'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Fermer'));
+      await settle(tester);
+      expect(recap, findsNothing);
+      await tester.pump(const Duration(seconds: 10));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('stays closed outside the season', (tester) async {
     recapClock = () => DateTime(2026, 12, 25, 23);

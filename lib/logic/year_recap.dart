@@ -11,7 +11,11 @@ class YearRecap {
   final Duration totalWatchTime;
   final String? topShowTitle;
   final int topShowEpisodeCount;
-  final List<int> monthlyActivityCounts; // index 0 = January
+  final String? topShowPosterPath;
+  final List<int> monthlyEpisodes; // index 0 = January
+  final List<String> showTitles; // in the order they were first watched
+  final List<String> movieTitles; // same
+  final List<String> rewatchedTitles;
 
   YearRecap({
     required this.year,
@@ -22,7 +26,11 @@ class YearRecap {
     required this.totalWatchTime,
     required this.topShowTitle,
     required this.topShowEpisodeCount,
-    required this.monthlyActivityCounts,
+    required this.topShowPosterPath,
+    required this.monthlyEpisodes,
+    required this.showTitles,
+    required this.movieTitles,
+    required this.rewatchedTitles,
   });
 
   bool get isEmpty => episodesWatched == 0 && moviesWatched == 0;
@@ -51,6 +59,8 @@ Future<YearRecap> computeYearRecap({
   var episodesWatched = 0;
   var showsCompleted = 0;
   final episodeCountByShow = <LibraryItem, int>{};
+  final firstSeen = <LibraryItem, DateTime>{};
+  final rewatchedItems = <LibraryItem>{};
 
   for (final item in tvItems) {
     var countThisYear = 0;
@@ -58,6 +68,10 @@ Future<YearRecap> computeYearRecap({
       if (entry.value.year != year) continue;
       countThisYear++;
       monthly[entry.value.month - 1]++;
+      final first = firstSeen[item];
+      if (first == null || entry.value.isBefore(first)) firstSeen[item] = entry.value;
+      // Rewatching an episode moves its date, so this one was this year.
+      if ((item.episodeRewatchCounts[entry.key] ?? 0) > 0) rewatchedItems.add(item);
     }
     if (countThisYear > 0) episodeCountByShow[item] = countThisYear;
     episodesWatched += countThisYear;
@@ -70,7 +84,8 @@ Future<YearRecap> computeYearRecap({
     if (item.watched && item.watchedAt?.year == year) {
       moviesWatched++;
       moviesThisYear.add(item);
-      monthly[item.watchedAt!.month - 1]++;
+      firstSeen[item] = item.watchedAt!;
+      if (item.movieRewatchCount > 0) rewatchedItems.add(item);
     }
   }
 
@@ -87,19 +102,33 @@ Future<YearRecap> computeYearRecap({
 
   var totalMinutes = 0;
   String? topShowTitle;
+  String? topShowPosterPath;
+  final titles = <LibraryItem, String>{};
   await forEachBounded(episodeCountByShow.keys.toList(), 6, (item) async {
     try {
       final details = await tmdb.getTvDetails(item.tmdbId);
       totalMinutes += details.episodeRunTime * episodeCountByShow[item]!;
-      if (item == topShow) topShowTitle = details.name;
+      titles[item] = details.name;
+      if (item == topShow) {
+        topShowTitle = details.name;
+        topShowPosterPath = details.posterPath;
+      }
     } catch (_) {}
   });
   await forEachBounded(moviesThisYear, 6, (item) async {
     try {
       final details = await tmdb.getMovieDetails(item.tmdbId);
+      titles[item] = details.title;
       totalMinutes += details.runtime;
     } catch (_) {}
   });
+
+  // Titles TMDB couldn't give (offline, never cached) are left out.
+  List<String> named(Iterable<LibraryItem> items) {
+    final known = items.where(titles.containsKey).toList()
+      ..sort((a, b) => firstSeen[a]!.compareTo(firstSeen[b]!));
+    return [for (final i in known) titles[i]!];
+  }
 
   return YearRecap(
     year: year,
@@ -110,6 +139,10 @@ Future<YearRecap> computeYearRecap({
     totalWatchTime: Duration(minutes: totalMinutes),
     topShowTitle: topShowTitle,
     topShowEpisodeCount: topShowCount,
-    monthlyActivityCounts: monthly,
+    topShowPosterPath: topShowPosterPath,
+    monthlyEpisodes: monthly,
+    showTitles: named(episodeCountByShow.keys),
+    movieTitles: named(moviesThisYear),
+    rewatchedTitles: named(rewatchedItems),
   );
 }

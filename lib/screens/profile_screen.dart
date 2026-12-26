@@ -5,11 +5,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../ambiance/ambiance_decor.dart';
 import '../config/tmdb_config.dart';
 import '../l10n/localization_context.dart';
 import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
+import '../logic/last_watched.dart';
 import '../logic/year_recap.dart';
 import '../logic/rewatch.dart';
 import '../models/library_item.dart';
@@ -248,11 +250,10 @@ _ProfileStatsSnapshot _computeStatsSnapshot(List<_ResolvedItem> resolved) {
         sum + (r.item.watched ? r.runtimeMinutes + r.rewatchMinutes : 0),
   );
   String? bannerBackdrop;
-  if (resolved.isNotEmpty) {
-    final mostRecent = resolved.reduce(
-      (a, b) => a.recency.isAfter(b.recency) ? a : b,
-    );
-    bannerBackdrop = mostRecent.backdropPath ?? mostRecent.posterPath;
+  final last = lastWatchedItem(resolved.map((r) => r.item));
+  if (last != null) {
+    final r = resolved.firstWhere((r) => identical(r.item, last));
+    bannerBackdrop = r.backdropPath ?? r.posterPath;
   }
   return _ProfileStatsSnapshot(
     seriesCount: series.where((r) => r.isWatched).length,
@@ -652,14 +653,13 @@ class _ProfileBodyState extends State<_ProfileBody> {
       _hasLiveStats = true;
     }
 
-    String? liveBannerBackdrop;
-    if (resolved.isNotEmpty) {
-      final mostRecent = resolved.reduce(
-        (a, b) => a.recency.isAfter(b.recency) ? a : b,
-      );
-      liveBannerBackdrop = mostRecent.backdropPath ?? mostRecent.posterPath;
-    }
-    final bannerBackdrop = liveBannerBackdrop ?? statsSnapshot.bannerBackdrop;
+    // Picked from the whole library, not just the titles resolved so far, so
+    // the photo doesn't change while the rest loads.
+    final lastWatched = lastWatchedItem(widget.items);
+    final lastResolved = lastWatched == null ? null : _resolved[_key(lastWatched)];
+    final bannerBackdrop = lastWatched == null
+        ? null
+        : lastResolved?.backdropPath ?? lastResolved?.posterPath ?? statsSnapshot.bannerBackdrop;
 
     final displayName =
         user?.displayName ??
@@ -695,17 +695,19 @@ class _ProfileBodyState extends State<_ProfileBody> {
             const SizedBox(height: 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _SurpriseMeCard(onTap: () => showSurpriseMeSheet(context)),
+              child: AmbianceCard(child: _SurpriseMeCard(onTap: () => showSurpriseMeSheet(context))),
             ),
             if (isRecapSeason()) ...[
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _RecapCard(
-                  year: currentRecapYear(),
-                  onTap: () => Navigator.of(context).push(appRoute(
-                    builder: (_) => YearRecapScreen(year: currentRecapYear()),
-                  )),
+                child: AmbianceCard(
+                  child: _RecapCard(
+                    year: currentRecapYear(),
+                    onTap: () => Navigator.of(context).push(appRoute(
+                      builder: (_) => YearRecapScreen(year: currentRecapYear()),
+                    )),
+                  ),
                 ),
               ),
             ],
@@ -923,6 +925,7 @@ class _ProfileHeader extends StatelessWidget {
                       ),
                     ),
                   ),
+                  AmbianceCover(topInset: MediaQuery.paddingOf(context).top),
                   Positioned(
                     top: 4,
                     right: 4,
@@ -960,30 +963,33 @@ class _ProfileHeader extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: avatarSize,
-                height: avatarSize,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: context.colorBackground, width: 3),
-                ),
-                child: ClipOval(
-                  child: photoUrl != null
-                      ? CachedNetworkImage(
-                          imageUrl: photoUrl!,
-                          fit: BoxFit.cover,
-                          width: avatarSize,
-                          height: avatarSize,
-                        )
-                      : Container(
-                          color: context.colorSurfaceVariant,
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.person,
-                            color: context.colorTextSecondary,
-                            size: 40,
+              AmbianceAvatar(
+                size: avatarSize,
+                child: Container(
+                  width: avatarSize,
+                  height: avatarSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.colorBackground, width: 3),
+                  ),
+                  child: ClipOval(
+                    child: photoUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: photoUrl!,
+                            fit: BoxFit.cover,
+                            width: avatarSize,
+                            height: avatarSize,
+                          )
+                        : Container(
+                            color: context.colorSurfaceVariant,
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.person,
+                              color: context.colorTextSecondary,
+                              size: 40,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1400,7 +1406,7 @@ class _TimesWatchedBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
         decoration: BoxDecoration(
-          color: AppColors.accent,
+          color: context.colorAccent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
@@ -1682,7 +1688,7 @@ class _FullListScreenState extends State<_FullListScreen> {
   }
 
   Color _progressColor(_ResolvedItem r, double ratio) {
-    if (ratio < 1.0) return AppColors.accent;
+    if (ratio < 1.0) return context.colorAccent;
     if (r.item.type == 'tv' && r.isEnded) {
       return watchedSeriesColor(isCancelled: r.isCancelled);
     }
@@ -1953,7 +1959,7 @@ class _FullListScreenState extends State<_FullListScreen> {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _grouped ? AppColors.accent : context.colorSurfaceVariant,
+                  color: _grouped ? context.colorAccent : context.colorSurfaceVariant,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
@@ -2231,14 +2237,13 @@ class _FriendProfileScreenState extends State<FriendProfileScreen> {
         : _lastSnapshot ?? const _ProfileStatsSnapshot.empty();
     if (_allSettled) _lastSnapshot = statsSnapshot;
 
-    String? liveBannerBackdrop;
-    if (resolved.isNotEmpty) {
-      final mostRecent = resolved.reduce(
-        (a, b) => a.recency.isAfter(b.recency) ? a : b,
-      );
-      liveBannerBackdrop = mostRecent.backdropPath ?? mostRecent.posterPath;
-    }
-    final bannerBackdrop = liveBannerBackdrop ?? statsSnapshot.bannerBackdrop;
+    // Picked from the whole library, not just the titles resolved so far, so
+    // the photo doesn't change while the rest loads.
+    final lastWatched = lastWatchedItem(_libraryItems);
+    final lastResolved = lastWatched == null ? null : _resolved[_key(lastWatched)];
+    final bannerBackdrop = lastWatched == null
+        ? null
+        : lastResolved?.backdropPath ?? lastResolved?.posterPath ?? statsSnapshot.bannerBackdrop;
 
     return Scaffold(
       body: RefreshIndicator(

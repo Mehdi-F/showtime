@@ -395,10 +395,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.of(context).pop(_RewatchChoice.rewatch),
-            child: const Row(children: [
-              Icon(Icons.replay, color: AppColors.accent),
-              SizedBox(width: 12),
-              Text('+1 Revue'),
+            child: Row(children: [
+              Icon(Icons.replay, color: context.colorAccent),
+              const SizedBox(width: 12),
+              const Text('+1 Revue'),
             ]),
           ),
           if (showWatchedOnce)
@@ -1268,7 +1268,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     final fullyWatched = total > 0 && watchedCount >= total;
     final barColor = fullyWatched
         ? (isEnded ? watchedSeriesColor(isCancelled: isCancelled) : Colors.green)
-        : AppColors.accent;
+        : context.colorAccent;
     final seasonDetails = _seasonsByNumber[summary.seasonNumber];
 
     return Column(
@@ -1368,7 +1368,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
                   onTap: () => _toggleSeason(0),
                   child: Icon(
                     fullyWatched ? Icons.check_circle : Icons.check_circle_outline,
-                    color: fullyWatched ? AppColors.accent : context.colorTextSecondary,
+                    color: fullyWatched ? context.colorAccent : context.colorTextSecondary,
                   ),
                 ),
               ],
@@ -1500,7 +1500,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
               ),
               TabBar(
                 controller: _tabController,
-                indicatorColor: AppColors.accent,
+                indicatorColor: context.colorAccent,
                 tabs: const [Tab(text: 'À PROPOS'), Tab(text: 'ÉPISODES')],
               ),
               Expanded(
@@ -1630,7 +1630,7 @@ class _ShowBanner extends StatelessWidget {
                             child: Icon(
                               notificationsEnabled ? Icons.notifications_active : Icons.notifications_none,
                               key: ValueKey(notificationsEnabled),
-                              color: notificationsEnabled ? AppColors.accent : Colors.white,
+                              color: notificationsEnabled ? context.colorAccent : Colors.white,
                             ),
                           ),
                           onPressed: onToggleNotifications,
@@ -1697,7 +1697,7 @@ class _ShowBanner extends StatelessWidget {
                 value: progress!,
                 color: progress! >= 1.0
                     ? (isEnded ? watchedSeriesColor(isCancelled: isCancelled) : Colors.green)
-                    : AppColors.accent,
+                    : context.colorAccent,
                 backgroundColor: Colors.black45,
               ),
             ),

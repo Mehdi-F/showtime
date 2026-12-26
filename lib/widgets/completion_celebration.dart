@@ -82,6 +82,7 @@ class CompletionCelebration extends StatelessWidget {
                       painter: _BloomPainter(
                         progress: t,
                         particles: _particles,
+                        accent: context.colorAccent,
                       ),
                     ),
                   ),
@@ -94,7 +95,7 @@ class CompletionCelebration extends StatelessWidget {
                           width: 104,
                           height: 104,
                           decoration: BoxDecoration(
-                            color: AppColors.accent,
+                            color: context.colorAccent,
                             shape: BoxShape.circle,
                             // White on dark, black on light: the medallion has
                             // to read against both the page and whatever the
@@ -105,7 +106,7 @@ class CompletionCelebration extends StatelessWidget {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.accent.withValues(alpha: 0.45),
+                                color: context.colorAccent.withValues(alpha: 0.45),
                                 blurRadius: 28,
                                 spreadRadius: 2,
                               ),
@@ -144,11 +145,11 @@ class CompletionCelebration extends StatelessWidget {
                               // Translucent black was barely there over a light
                               // page. The accent fill carries the same palette as
                               // the rings and the medallion's glow.
-                              color: AppColors.accent,
+                              color: context.colorAccent,
                               borderRadius: BorderRadius.circular(22),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.accent.withValues(
+                                  color: context.colorAccent.withValues(
                                     alpha: 0.35,
                                   ),
                                   blurRadius: 18,
@@ -213,8 +214,9 @@ class _Particle {
 class _BloomPainter extends CustomPainter {
   final double progress;
   final List<_Particle> particles;
+  final Color accent;
 
-  _BloomPainter({required this.progress, required this.particles});
+  _BloomPainter({required this.progress, required this.particles, required this.accent});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -228,7 +230,7 @@ class _BloomPainter extends CustomPainter {
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 4 * (1 - eased) + 0.5
-        ..color = AppColors.accent.withValues(alpha: (1 - eased) * 0.7);
+        ..color = accent.withValues(alpha: (1 - eased) * 0.7);
       canvas.drawCircle(center, 30 + eased * 130, paint);
     }
 
@@ -245,7 +247,7 @@ class _BloomPainter extends CustomPainter {
       );
       final paint = Paint()
         ..color = Color.lerp(
-          AppColors.accent,
+          accent,
           const Color(0xFFFFE9A8),
           p.shade,
         )!.withValues(alpha: (1 - pt * pt).clamp(0.0, 1.0));

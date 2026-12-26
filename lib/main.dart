@@ -60,8 +60,8 @@ class ShowtimeApp extends StatelessWidget {
           return MaterialApp(
             navigatorKey: NotificationService.instance.navigatorKey,
             title: 'Showtime',
-            theme: buildAppTheme(isDark: false),
-            darkTheme: buildAppTheme(isDark: true),
+            theme: buildAppTheme(isDark: false, ambiance: settings.ambiance),
+            darkTheme: buildAppTheme(isDark: true, ambiance: settings.ambiance),
             themeMode: themeMode,
             home: const AuthGate(),
           );

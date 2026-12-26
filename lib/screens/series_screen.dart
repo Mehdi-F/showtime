@@ -135,7 +135,7 @@ class _ProgressInfo {
   _ProgressInfo(this.ratio, this.color);
 }
 
-_ProgressInfo? _progressInfo(_ShowEpisodesData d) {
+_ProgressInfo? _progressInfo(BuildContext context, _ShowEpisodesData d) {
   if (d.totalEpisodeCount <= 0) return null;
   final ratio = d.watchedEpisodesCount / d.totalEpisodeCount;
   if (ratio >= 1.0) {
@@ -144,7 +144,7 @@ _ProgressInfo? _progressInfo(_ShowEpisodesData d) {
       d.isEnded ? watchedSeriesColor(isCancelled: d.isCancelled) : Colors.green,
     );
   }
-  return _ProgressInfo(ratio, AppColors.accent);
+  return _ProgressInfo(ratio, context.colorAccent);
 }
 
 class _CalendarRow {
@@ -901,8 +901,8 @@ class _ToWatchTabState extends State<_ToWatchTab> {
             itemBuilder: (context, index) {
               final d = rows[index];
               final info = rewatch
-                  ? _ProgressInfo(d.rewatchRatio, AppColors.accent)
-                  : _progressInfo(d);
+                  ? _ProgressInfo(d.rewatchRatio, context.colorAccent)
+                  : _progressInfo(context, d);
               return FadeInEntry(
                 index: index,
                 child: _SeriesProgressCard(
@@ -1170,7 +1170,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
             ),
           ),
           IconButton(
-            icon: Icon(Icons.play_arrow, size: 24, color: AppColors.accent),
+            icon: Icon(Icons.play_arrow, size: 24, color: context.colorAccent),
             onPressed: () => Navigator.of(context).push(
               appRoute(builder: (_) => ShowDetailScreen(libraryItem: d.item)),
             ),
@@ -1638,7 +1638,7 @@ class _EpisodeCard extends StatelessWidget {
     final airedLabel = context.tr('badge.aired');
 
     if (label == newLabel) {
-      fill = AppColors.accent;
+      fill = context.colorAccent;
       textColor = Colors.black;
     } else if (label == airedLabel) {
       fill = Colors.green;
@@ -1797,7 +1797,7 @@ class _EpisodeCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(4),
                       child: AnimatedProgressBar(
                         value: progress!,
-                        color: AppColors.accent,
+                        color: context.colorAccent,
                         backgroundColor: context.colorSurfaceVariant,
                       ),
                     ),

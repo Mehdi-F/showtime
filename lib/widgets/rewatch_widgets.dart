@@ -59,7 +59,7 @@ class RewatchProgress extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             child: AnimatedProgressBar(
               value: total == 0 ? 0 : done / total,
-              color: AppColors.accent,
+              color: context.colorAccent,
               backgroundColor: context.colorSurfaceVariant,
             ),
           ),

@@ -4,7 +4,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:showtime/ambiance/ambiance.dart';
+import 'package:showtime/models/library_item.dart';
+import 'package:showtime/screens/settings_screen.dart';
 import 'package:showtime/screens/show_detail_screen.dart';
+import 'package:showtime/screens/year_recap_screen.dart';
 import 'package:showtime/widgets/view_mode_toggle.dart';
 
 import 'harness.dart';
@@ -35,6 +39,109 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     tester.takeException();
   });
+
+  // The yearly recap, scene by scene.
+  testWidgets('recap', (tester) async {
+    SharedPreferences.setMockInitialValues({'recap_shown_2026': true, 'settings_theme_mode': 1});
+    recapClock = () => DateTime(2026, 12, 27);
+    addTearDown(() => recapClock = DateTime.now);
+    tester.view.physicalSize = const Size(390 * 1.2, 844 * 1.2);
+    tester.view.devicePixelRatio = 1.2;
+    addTearDown(tester.view.reset);
+    final films = [for (final i in sampleLibrary()) if (i.type == 'movie') i];
+    final items = [
+      for (var n = 0; n < 34; n++)
+        LibraryItem.fromMap('movie_x$n', {
+          ...films[n % films.length].toMap(),
+          'watched': true,
+          'watchedAt': DateTime(2026, 1 + n % 12, 3).toIso8601String(),
+        }),
+      for (final i in sampleLibrary())
+        if (i.type == 'tv')
+          LibraryItem.fromMap(i.docId, {
+            ...i.toMap(),
+            'episodeWatchedAt': {
+              for (final (n, key) in i.watchedEpisodes.keys.indexed)
+                key: DateTime(2026, 1 + (n * 7 + n ~/ 5) % 12, 1 + n % 28, 21).toIso8601String(),
+            },
+          }),
+    ];
+    await tester.pumpWidget(sampleApp(dark: true, service: FakeLibraryService(items)));
+    await settle(tester);
+    tester.state<NavigatorState>(find.byType(Navigator).first).push(
+          MaterialPageRoute<void>(builder: (_) => const YearRecapScreen(year: 2026)),
+        );
+    await settle(tester);
+    Future<void> play(double seconds) async {
+      for (var i = 0; i < seconds * 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    Future<void> next() async {
+      await tester.tapAt(const Offset(330, 420));
+      await tester.pump();
+    }
+
+    await _shot(tester, 'recap-1-compte-a-rebours');
+    await play(3);
+    await _shot(tester, 'recap-1-titre');
+    for (final (name, first, then) in [
+      ('2-immeuble', 2.4, 4.2),
+      ('3-canape', 2.2, 5.0),
+      ('4-rideau', 1.6, 3.0),
+      ('5-tickets', 2.2, 4.4),
+      ('6-generique', 4.0, 4.0),
+    ]) {
+      await next();
+      await play(first);
+      await _shot(tester, 'recap-$name-a');
+      await play(then);
+      await _shot(tester, 'recap-$name-b');
+    }
+    await next();
+    await play(3);
+    await _shot(tester, 'recap-7-affiche');
+    await tester.pump(const Duration(seconds: 10));
+    tester.takeException();
+  });
+
+  // The top of the profile and a list in each festive look.
+  for (final (ambiance, dark) in [
+    for (final a in Ambiance.values)
+      if (a != Ambiance.none) (a, true),
+    (Ambiance.christmas, false),
+  ]) {
+    testWidgets('ambiance ${ambiance.name} ${dark ? 'dark' : 'light'}', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'recap_shown_2026': true,
+        'settings_theme_mode': dark ? 1 : 0,
+        'settings_ambiance': ambiance.name,
+      });
+      recapClock = () => DateTime(2026, 12, 27);
+      addTearDown(() => recapClock = DateTime.now);
+      tester.view.physicalSize = const Size(390 * 1.3, 760 * 1.3);
+      tester.view.devicePixelRatio = 1.3;
+      tester.view.padding = const FakeViewPadding(top: 32 * 1.3);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(sampleApp(dark: dark, ambiance: ambiance));
+      await settle(tester);
+      final name = 'ambiance-${ambiance.name}-${dark ? 'dark' : 'light'}';
+      await _shot(tester, name);
+      if (ambiance == Ambiance.christmas) {
+        await tester.tap(find.text('Séries').last);
+        await settle(tester);
+        await _shot(tester, '$name-series');
+        tester.state<NavigatorState>(find.byType(Navigator).first).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            );
+        await settle(tester);
+        await _shot(tester, '$name-reglages');
+      }
+      await tester.pump(const Duration(seconds: 10));
+      tester.takeException();
+    });
+  }
 
   // Android's larger text setting: nothing may be cut or overflow.
   testWidgets('larger text', (tester) async {
