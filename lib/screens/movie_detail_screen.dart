@@ -264,9 +264,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     }
   }
 
-  void _follow() {
+  Future<void> _follow() async {
     AppSounds.play(context, Sfx.add);
-    _ensureFollowed();
+    await _ensureFollowed();
   }
 
   Future<void> _toggleFavorite() async {
