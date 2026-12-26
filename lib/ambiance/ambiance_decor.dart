@@ -487,10 +487,11 @@ void playAmbianceBurst(BuildContext context) {
   final box = context.findRenderObject();
   if (overlay == null || box is! RenderBox || !box.hasSize) return;
   final center = box.localToGlobal(box.size.center(Offset.zero));
+  final light = Theme.of(context).brightness == Brightness.light;
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (_) => Positioned.fill(
-      child: _Burst(ambiance: ambiance, center: center, onDone: () => entry.remove()),
+      child: _Burst(ambiance: ambiance, center: center, light: light, onDone: () => entry.remove()),
     ),
   );
   overlay.insert(entry);
@@ -499,9 +500,10 @@ void playAmbianceBurst(BuildContext context) {
 class _Burst extends StatefulWidget {
   final Ambiance ambiance;
   final Offset center;
+  final bool light;
   final VoidCallback onDone;
 
-  const _Burst({required this.ambiance, required this.center, required this.onDone});
+  const _Burst({required this.ambiance, required this.center, required this.light, required this.onDone});
 
   @override
   State<_Burst> createState() => _BurstState();
@@ -523,7 +525,7 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: CustomPaint(painter: _BurstPainter(widget.ambiance, widget.center, _controller)),
+      child: CustomPaint(painter: _BurstPainter(widget.ambiance, widget.center, widget.light, _controller)),
     );
   }
 }
@@ -531,9 +533,10 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
 class _BurstPainter extends CustomPainter {
   final Ambiance ambiance;
   final Offset center;
+  final bool light;
   final Animation<double> animation;
 
-  _BurstPainter(this.ambiance, this.center, this.animation) : super(repaint: animation);
+  _BurstPainter(this.ambiance, this.center, this.light, this.animation) : super(repaint: animation);
 
   @override
   void paint(Canvas c, Size size) {
@@ -545,7 +548,7 @@ class _BurstPainter extends CustomPainter {
       c.save();
       c.translate(center.dx + cos(a) * d, center.dy + sin(a) * d - 46 * t + 130 * t * t);
       if (ambiance != Ambiance.halloween) c.rotate(a + t * 3);
-      piece(c, ambiance, r, i, t, 1 - k * k);
+      piece(c, ambiance, r, i, t, 1 - k * k, onLight: light);
       c.restore();
     }
   }

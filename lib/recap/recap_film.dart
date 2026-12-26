@@ -314,6 +314,23 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
             ),
           ),
         ),
+        // Names fade out before reaching the buttons.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 110 + MediaQuery.paddingOf(context).top,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [AppColors.background, AppColors.background, Color(0x000D0D0D)],
+                stops: [0, .5, 1],
+              ),
+            ),
+          ),
+        ),
       ],
     ));
 

@@ -127,7 +127,8 @@ class SettingsScreen extends StatelessWidget {
             ? context.tr('ambiance.autoIdle')
             : context.tr('ambiance.autoNow').replaceAll('{name}', context.tr(now.labelKey));
     Widget chip(Ambiance? value, String label) => ChoiceChip(
-        avatar: value == null || value == Ambiance.none
+        // The chip itself takes the colour once selected.
+        avatar: value == null || value == Ambiance.none || value == choice
             ? null
             : DecoratedBox(
                 decoration: BoxDecoration(

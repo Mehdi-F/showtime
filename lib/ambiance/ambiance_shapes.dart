@@ -104,11 +104,13 @@ void pumpkin(Canvas c, double r) {
   );
 }
 
-/// The thing that falls or bursts for this ambiance.
-void piece(Canvas c, Ambiance ambiance, double r, int index, double t, double alpha) {
+/// The thing that falls or bursts for this ambiance. White ones turn blue
+/// when drawn [onLight] pages, where they'd vanish.
+void piece(Canvas c, Ambiance ambiance, double r, int index, double t, double alpha, {bool onLight = false}) {
   final colors = ambiance.sparks;
   if (colors.isEmpty) return;
-  final color = colors[index % colors.length].withValues(alpha: alpha);
+  final own = colors[index % colors.length];
+  final color = (onLight && own.computeLuminance() > .75 ? const Color(0xFF7FB0E0) : own).withValues(alpha: alpha);
   switch (ambiance) {
     case Ambiance.none:
       break;
