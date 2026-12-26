@@ -36,9 +36,11 @@ class NativeGoogleSignIn {
       return token;
     } on GoogleSignInException catch (e) {
       // Android also reports "canceled" when an account was chosen but this
-      // app's signature isn't declared in Firebase; that one isn't the
-      // user's doing and must not be swallowed.
-      final setupProblem = RegExp(r'\[\d+\]|reauth').hasMatch(e.description ?? '');
+      // app's signature isn't declared in Firebase ("[16] Account reauth
+      // failed"); that one isn't the user's doing and must not be swallowed.
+      final reason = (e.description ?? '').toLowerCase();
+      final setupProblem = reason.contains('reauth') ||
+          (RegExp(r'\[\d+\]').hasMatch(reason) && !reason.contains('cancel'));
       if (e.code == GoogleSignInExceptionCode.canceled && !setupProblem) return null;
       rethrow;
     }

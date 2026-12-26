@@ -77,11 +77,16 @@ void main() {
     expect(window.inits, 1);
   });
 
-  test('closing the window does nothing', () async {
-    final window = _FakeWindow(const GoogleSignInException(code: GoogleSignInExceptionCode.canceled));
-    expect(await service(window).signInWithGoogle(), isNull);
-    expect(firebase.calls, isEmpty);
-  });
+  for (final reason in [null, 'activity is cancelled by the user.', '[16] Cancelled by user.']) {
+    test('closing the window does nothing ($reason)', () async {
+      final window = _FakeWindow(GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: reason,
+      ));
+      expect(await service(window).signInWithGoogle(), isNull);
+      expect(firebase.calls, isEmpty);
+    });
+  }
 
   test('a setup problem reported as "canceled" falls back to the browser', () async {
     final window = _FakeWindow(const GoogleSignInException(
