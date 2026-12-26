@@ -149,7 +149,8 @@ class AppStrings {
       'media.couldNotLoad': 'Impossible de charger ce film.',
 
       // Login
-      'login.signInWithGoogle': 'Sign in with Google',
+      'login.tagline': 'Suis ce que tu regardes',
+      'login.signInWithGoogle': 'Se connecter avec Google',
       'login.failed': 'Connexion impossible. Réessaie.',
 
       // Settings
@@ -494,6 +495,7 @@ class AppStrings {
       'media.couldNotLoad': 'Could not load this movie.',
 
       // Login
+      'login.tagline': 'Track what you watch',
       'login.signInWithGoogle': 'Sign in with Google',
       'login.failed': 'Sign-in failed. Try again.',
 

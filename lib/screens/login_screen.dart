@@ -24,7 +24,8 @@ class LoginScreen extends StatelessWidget {
       await context.read<AuthProvider>().signInWithGoogle();
     } on FirebaseAuthException catch (e) {
       if (_cancelCodes.contains(e.code)) return;
-      messenger.showSnackBar(SnackBar(content: Text(message)));
+      // The code is what tells a network problem from a setup one.
+      messenger.showSnackBar(SnackBar(content: Text('$message (${e.code})')));
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(message)));
     }
@@ -47,9 +48,9 @@ class LoginScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Track what you watch',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+            Text(
+              context.tr('login.tagline'),
+              style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
             ),
             const SizedBox(height: 40),
             FilledButton.icon(
