@@ -87,6 +87,21 @@ class FakeLibraryService implements LibraryService {
   }
 
   @override
+  Future<void> markEpisodeWatched({
+    required String uid,
+    required int tmdbId,
+    required int season,
+    required int episode,
+    required bool watched,
+  }) async =>
+      _edit(tmdbId, (m) {
+        final key = 's${season}e$episode', now = DateTime.now().toIso8601String();
+        (m['watchedEpisodes'] as Map)[key] = watched;
+        watched ? (m['episodeWatchedAt'] as Map)[key] = now : (m['episodeWatchedAt'] as Map).remove(key);
+        m['lastActivityAt'] = now;
+      });
+
+  @override
   Future<void> startRewatch({required String uid, required int tmdbId, required RewatchRun run}) async =>
       _edit(tmdbId, (m) => m['rewatch'] = run.toMap());
 

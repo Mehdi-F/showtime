@@ -127,28 +127,28 @@ class SettingsScreen extends StatelessWidget {
             ? context.tr('ambiance.autoIdle')
             : context.tr('ambiance.autoNow').replaceAll('{name}', context.tr(now.labelKey));
     Widget chip(Ambiance? value, String label) => ChoiceChip(
-            avatar: value == null || value == Ambiance.none
-                ? null
-                : DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: value == Ambiance.pride ? null : value.accent,
-                      gradient: value == Ambiance.pride ? const SweepGradient(colors: prideColors) : null,
-                    ),
-                    child: const SizedBox.square(dimension: 14),
-                  ),
-            showCheckmark: false,
-            label: Text(label),
-            selected: choice == value,
-            onSelected: (_) => context.read<SettingsProvider>().setAmbiance(value),
-            selectedColor: context.colorAccent,
-            labelStyle: TextStyle(
-              color: choice == value ? Colors.black : context.colorTextPrimary,
-              fontWeight: FontWeight.w700,
-            ),
-            backgroundColor: context.colorSurfaceVariant,
-            side: BorderSide.none,
-          );
+        avatar: value == null || value == Ambiance.none
+            ? null
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: value == Ambiance.pride ? null : value.accent,
+                  gradient: value == Ambiance.pride ? const SweepGradient(colors: prideColors) : null,
+                ),
+                child: const SizedBox.square(dimension: 14),
+              ),
+        showCheckmark: false,
+        label: Text(label),
+        selected: choice == value,
+        onSelected: (_) => context.read<SettingsProvider>().setAmbiance(value),
+        selectedColor: context.colorAccent,
+        labelStyle: TextStyle(
+          color: choice == value ? Colors.black : context.colorTextPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+        backgroundColor: context.colorSurfaceVariant,
+        side: BorderSide.none,
+        );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(

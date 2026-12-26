@@ -121,8 +121,9 @@ void main() {
             MaterialPageRoute<void>(builder: (_) => const YearRecapScreen(year: 2026)),
           );
       final seen = <String>{};
-      for (var i = 0; i < 90 * 10 && find.text('Revoir').evaluate().isEmpty; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
+      // Frames longer than 50 ms are cut short, so none here.
+      for (var i = 0; i < 90 * 20 && find.text('Revoir').evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
         for (final text in ['Ton année', 'épisodes', 'films', 'Séries terminées', 'devant l\'écran, mis bout à bout.']) {
           if (find.text(text).evaluate().isNotEmpty) seen.add(text);
         }
