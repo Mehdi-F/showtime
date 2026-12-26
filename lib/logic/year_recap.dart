@@ -75,7 +75,6 @@ Future<YearRecap> computeYearRecap({
     }
     if (countThisYear > 0) episodeCountByShow[item] = countThisYear;
     episodesWatched += countThisYear;
-    if (item.status == 'completed' && item.lastActivityAt?.year == year) showsCompleted++;
   }
 
   var moviesWatched = 0;
@@ -109,6 +108,10 @@ Future<YearRecap> computeYearRecap({
       final details = await tmdb.getTvDetails(item.tmdbId);
       totalMinutes += details.episodeRunTime * episodeCountByShow[item]!;
       titles[item] = details.name;
+      // Up to date, with at least one episode this year. (The stored status
+      // can't tell: nothing ever sets it to "completed".)
+      final total = details.seasons.fold<int>(0, (sum, s) => sum + s.episodeCount);
+      if (total > 0 && item.watchedEpisodes.values.where((w) => w).length >= total) showsCompleted++;
       if (item == topShow) {
         topShowTitle = details.name;
         topShowPosterPath = details.posterPath;

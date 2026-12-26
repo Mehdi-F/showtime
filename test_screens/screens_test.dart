@@ -9,6 +9,7 @@ import 'package:showtime/models/library_item.dart';
 import 'package:showtime/screens/settings_screen.dart';
 import 'package:showtime/screens/show_detail_screen.dart';
 import 'package:showtime/screens/year_recap_screen.dart';
+import 'package:showtime/widgets/round_check.dart';
 import 'package:showtime/widgets/view_mode_toggle.dart';
 
 import 'harness.dart';
@@ -132,6 +133,11 @@ void main() {
         await tester.tap(find.text('Séries').last);
         await settle(tester);
         await _shot(tester, '$name-series');
+        await tester.tap(find.byType(RoundCheck).at(1));
+        await tester.pump(const Duration(milliseconds: 60));
+        await tester.pump(const Duration(milliseconds: 340));
+        await _shot(tester, '$name-coche');
+        await settle(tester);
         tester.state<NavigatorState>(find.byType(Navigator).first).push(
               MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
             );

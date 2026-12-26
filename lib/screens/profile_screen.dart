@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../ambiance/ambiance.dart';
 import '../ambiance/ambiance_decor.dart';
 import '../config/tmdb_config.dart';
 import '../l10n/localization_context.dart';
@@ -932,7 +933,17 @@ class _ProfileHeader extends StatelessWidget {
                     child: SafeArea(
                       bottom: false,
                       child: PopupMenuButton<void>(
-                        icon: const Icon(Icons.more_vert, color: Colors.white),
+                        // Set apart from the decor hanging behind it.
+                        icon: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: context.ambiance == Ambiance.none ? null : Colors.black54,
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(5),
+                            child: Icon(Icons.more_vert, color: Colors.white),
+                          ),
+                        ),
                         color: context.colorSurface,
                         itemBuilder: (context) => [
                           PopupMenuItem(

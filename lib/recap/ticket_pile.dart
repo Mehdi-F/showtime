@@ -35,7 +35,17 @@ class TicketPile {
 
   TicketPile({required this.size, required this.films}) : count = films.clamp(0, maxTickets) {
     _prepare();
+    // Played once in advance, to know how each ticket ends up.
+    moveTo(lastDrop + 3);
+    _landsUpsideDown = [for (final t in tickets) cos(t.angle) < 0];
+    _restart();
   }
+
+  late final List<bool> _landsUpsideDown;
+
+  /// Whether to draw a ticket turned around from the start, so that it lands
+  /// the right way up.
+  bool isTurned(Ticket ticket) => _landsUpsideDown[ticket.index];
 
   void _prepare() {
     final w = size.width, h = size.height;

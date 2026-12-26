@@ -156,9 +156,11 @@ SceneDrawing building(List<int> monthlyEpisodes) {
     final w = s.width, h = s.height;
     c.drawRect(Offset.zero & s, vertical(0, h, const [Color(0xFF0A1030), Color(0xFF1C1D4A), Color(0xFF4A2F5E)]));
     stars(c, w, h * .45, 50, 7, t);
-    glow(c, w * .8, h * .2, 90, const Color(0xFFF3E6C0));
-    disc(c, w * .8, h * .2, 26, const Color(0xFFF7ECD0));
-    disc(c, w * .8 + 7, h * .2 - 4, 4, const Color(0xFFE3D5B0));
+    // Between the text and the roof.
+    final moonX = w * .82, moonY = h * .36;
+    glow(c, moonX, moonY, 80, const Color(0xFFF3E6C0));
+    disc(c, moonX, moonY, 24, const Color(0xFFF7ECD0));
+    disc(c, moonX + 7, moonY - 4, 4, const Color(0xFFE3D5B0));
 
     final skyline = Random(12);
     for (var x = -10.0; x < w;) {
@@ -411,7 +413,18 @@ const _ticketColors = <(Color, Color)>[
   (Color(0xFF1D6B72), Color(0xFFFFF1D6)),
 ];
 
-/// [pile] is asked for once the drawing size is known.
+void drawTicketRays(Canvas c, Size s, double t) {
+  final w = s.width, h = s.height;
+  c.drawRect(Offset.zero & s, fill(AppColors.accent));
+  final ray = Paint()..color = const Color(0xFFF0BB2A);
+  final rays = Rect.fromCircle(center: Offset(w / 2, h * 1.02), radius: h * 1.3);
+  for (var i = 0; i < 12; i++) {
+    c.drawArc(rays, i / 6 * pi + t * .05, pi / 12, true, ray);
+  }
+}
+
+/// The tickets alone: they fall in front of the figure. [pile] is asked for
+/// once the drawing size is known.
 SceneDrawing tickets({
   required TicketPile Function(Size size) pile,
   required String title,
@@ -419,28 +432,22 @@ SceneDrawing tickets({
   required String year,
 }) {
   return (c, s, t) {
-    final w = s.width, h = s.height;
-    c.drawRect(Offset.zero & s, fill(AppColors.accent));
-    final ray = Paint()..color = const Color(0xFFF0BB2A);
-    final rays = Rect.fromCircle(center: Offset(w / 2, h * 1.02), radius: h * 1.3);
-    for (var i = 0; i < 12; i++) {
-      c.drawArc(rays, i / 6 * pi + t * .05, pi / 12, true, ray);
-    }
     final p = pile(s)..moveTo(t);
     final ordered = [...p.tickets]..sort((a, b) => a.layer != b.layer ? a.layer - b.layer : a.index - b.index);
     for (final ticket in ordered) {
       final (paper, ink) = _ticketColors[ticket.index % 4];
-      _drawTicket(c, ticket, p.ticketWidth, paper, ink, title, subtitle, year);
+      final angle = p.isTurned(ticket) ? ticket.angle + pi : ticket.angle;
+      _drawTicket(c, ticket, angle, p.ticketWidth, paper, ink, title, subtitle, year);
     }
   };
 }
 
-void _drawTicket(Canvas c, Ticket ticket, double width, Color paper, Color ink, String title, String subtitle, String year) {
+void _drawTicket(Canvas c, Ticket ticket, double angle, double width, Color paper, Color ink, String title, String subtitle, String year) {
   // Drawn at a fixed size and scaled, so every label is laid out only once.
   const w = 170.0, h = 78.0;
   c.save();
   c.translate(ticket.x, ticket.y);
-  c.rotate(ticket.angle);
+  c.rotate(angle);
   c.scale(width / w);
   final shape = Path()
     ..moveTo(-w / 2, -h / 2)

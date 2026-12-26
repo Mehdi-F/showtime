@@ -110,7 +110,7 @@ class _CoverPainter extends CustomPainter {
           final k = (t * .045 + i * .23) % 1;
           c.save();
           c.translate(w * (1.12 - k * 1.28), top + 26 + i * 21 + sin(t * 1.5 + i * 2) * 9);
-          bat(c, .8 - i * .08, sin(t * 11 + i), const Color(0xFF0B0612));
+          bat(c, .8 - i * .08, sin(t * 11 + i), const Color(0xFF7752AB));
           c.restore();
         }
         _web(c, t);
@@ -179,7 +179,7 @@ class _CoverPainter extends CustomPainter {
     const x = 118.0;
     final y = 52 + sin(t * .9) * 12;
     c.drawLine(const Offset(x, -40), Offset(x, y), thread);
-    const body = Color(0xFF120A1C);
+    const body = Color(0xFF9C7DCB);
     disc(c, x, y + 5, 5.5, body);
     disc(c, x, y - 2, 3.2, body);
     final leg = Paint()
@@ -410,7 +410,7 @@ class AmbianceStrip extends StatelessWidget {
       child: ColoredBox(
         color: context.colorBackground,
         child: SizedBox(
-          height: flat ? 4 : 18,
+          height: flat ? 4 : 20,
           width: double.infinity,
           child: ClipRect(child: CustomPaint(painter: _StripPainter(ambiance))),
         ),
@@ -459,14 +459,14 @@ class _StripPainter extends CustomPainter {
         });
       case Ambiance.pinkOctober:
         garland(c, w, 1, swags: swags, sag: 5, perSwag: 2, string: const Color(0xFFB0567F), hang: (i) {
-          c.translate(0, 7);
-          ribbon(c, 7, const Color(0xFFFF7DB5), const Color(0xFFD94C8C));
+          c.translate(0, 6);
+          ribbon(c, 6.5, const Color(0xFFFF7DB5), const Color(0xFFD94C8C));
         });
       case Ambiance.halloween:
         garland(c, w, 1, swags: swags, sag: 5, perSwag: 2, string: const Color(0xFF6B4A8A), hang: (i) {
-          c.translate(0, 7);
+          c.translate(0, 6);
           if (i.isEven) {
-            pumpkin(c, 5.5);
+            pumpkin(c, 5);
           } else {
             bat(c, .38, .3, const Color(0xFFA86BFF));
           }

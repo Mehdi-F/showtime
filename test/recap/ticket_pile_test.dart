@@ -21,6 +21,10 @@ void main() {
           expect(t.y, inInclusiveRange(0, size.height));
         }
 
+        for (final t in pile.tickets) {
+          expect(cos(t.angle + (pile.isTurned(t) ? pi : 0)), greaterThan(-.35), reason: 'upside down');
+        }
+
         // The pile stays out of the way of the figure at the top…
         expect(pile.tickets.map((t) => t.y).reduce(min), greaterThan(size.height * .28));
 

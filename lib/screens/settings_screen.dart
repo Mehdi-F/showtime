@@ -126,9 +126,7 @@ class SettingsScreen extends StatelessWidget {
         : now == Ambiance.none
             ? context.tr('ambiance.autoIdle')
             : context.tr('ambiance.autoNow').replaceAll('{name}', context.tr(now.labelKey));
-    Widget chip(Ambiance? value, String label) => Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: ChoiceChip(
+    Widget chip(Ambiance? value, String label) => ChoiceChip(
             avatar: value == null || value == Ambiance.none
                 ? null
                 : DecoratedBox(
@@ -150,8 +148,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             backgroundColor: context.colorSurfaceVariant,
             side: BorderSide.none,
-          ),
-        );
+          );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -162,10 +159,11 @@ class SettingsScreen extends StatelessWidget {
             child: Text(context.tr('ambiance.title'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
           ),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          // All in view: the selected one would often be off-screen in a row.
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
               children: [
                 chip(null, context.tr('ambiance.auto')),
                 chip(Ambiance.none, context.tr('ambiance.none')),

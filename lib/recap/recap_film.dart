@@ -273,15 +273,16 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
         return _pile = TicketPile(size: size, films: films);
       }
 
+      final falling = tickets(
+        pile: pileFor,
+        title: tr('recap.ticket'),
+        subtitle: tr('recap.ticketSeat'),
+        year: '${r.year}',
+      );
       scenes.add(_Scene(
         duration: 7.5,
         dark: true,
-        draw: tickets(
-          pile: pileFor,
-          title: tr('recap.ticket'),
-          subtitle: tr('recap.ticketSeat'),
-          year: '${r.year}',
-        ),
+        draw: drawTicketRays,
         layers: (context, size) => [
           _top(
             context,
@@ -294,6 +295,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
             ),
             null,
           ),
+          Positioned.fill(child: CustomPaint(painter: ScenePainter(time: _time, draw: falling))),
         ],
       ));
     }
