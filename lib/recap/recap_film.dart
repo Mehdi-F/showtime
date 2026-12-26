@@ -3,11 +3,14 @@ import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
-import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemUiOverlayStyle, rootBundle;
 
 import '../config/tmdb_config.dart';
 import '../l10n/localization_context.dart';
 import '../logic/year_recap.dart';
+import '../sound/app_sounds.dart';
+import '../sound/film_sound.dart';
+import '../sound/soundtrack.dart';
 import '../theme/app_theme.dart';
 import 'recap_scenes.dart';
 import 'ticket_pile.dart';
@@ -20,8 +23,19 @@ class _Scene {
   /// Dark lettering over a light picture.
   final bool dark;
   final List<Widget> Function(BuildContext context, Size size)? layers;
+  final Future<SceneTrack> Function() sound;
 
-  const _Scene({required this.duration, required this.draw, this.dark = false, this.layers});
+  /// Whether the sound is longer than the scene, and has to be faded out.
+  final bool fadeSound;
+
+  const _Scene({
+    required this.duration,
+    required this.draw,
+    required this.sound,
+    this.dark = false,
+    this.fadeSound = false,
+    this.layers,
+  });
 }
 
 /// The yearly recap, played like a short film: it moves on by itself, a tap
@@ -31,7 +45,17 @@ class RecapFilm extends StatefulWidget {
   final String viewer;
   final VoidCallback onClose;
 
-  const RecapFilm({super.key, required this.recap, required this.viewer, required this.onClose});
+  /// Opened by the app rather than by the viewer: starts muted, since nobody
+  /// asked for noise.
+  final bool autoOpened;
+
+  const RecapFilm({
+    super.key,
+    required this.recap,
+    required this.viewer,
+    required this.onClose,
+    this.autoOpened = false,
+  });
 
   @override
   State<RecapFilm> createState() => _RecapFilmState();
@@ -46,6 +70,21 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
   bool _playing = true;
   bool? _still; // the system asks for reduced motion
   TicketPile? _pile;
+  Size? _stage; // set by the first layout
+  FilmSound? _sound;
+  late bool _soundOn = AppSounds.enabled && !widget.autoOpened;
+  double _volume = 1;
+  bool _hidden = false;
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onHide: () => _setHidden(true),
+    onShow: () => _setHidden(false),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
 
   @override
   void didChangeDependencies() {
@@ -60,6 +99,8 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    _sound?.dispose();
     _ticker.dispose();
     _time.dispose();
     super.dispose();
@@ -67,11 +108,13 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
 
   void _tick(Duration elapsed) {
     // A long gap means the app was in the background: carry on from there.
-    final dt = min(.05, (elapsed - _lastTick).inMicroseconds / 1e6);
+    // A short one is a slow frame, which the sound didn't wait for.
+    final dt = min(.25, (elapsed - _lastTick).inMicroseconds / 1e6);
     _lastTick = elapsed;
     final next = _time.value + dt;
     if (next < _scenes[_index].duration) {
       _time.value = next;
+      _fadeSound(_scenes[_index].duration - next);
     } else if (_index < _scenes.length - 1) {
       _go(_index + 1);
     } else {
@@ -80,8 +123,43 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
     }
   }
 
+  // By steps, not to call the player on every frame.
+  void _fadeSound(double left) {
+    if (!_scenes[_index].fadeSound) return;
+    final volume = (left / 1.6 * 10).floorToDouble().clamp(0.0, 10.0) / 10;
+    if (volume == _volume) return;
+    _volume = volume;
+    _sound?.setVolume(volume);
+  }
+
+  bool get _running => _playing && !_hidden && _still != true;
+
+  /// Plays the current scene's sound from where the picture is.
+  Future<void>? _startSound() {
+    if (!_soundOn || !_running) return null;
+    _volume = 1;
+    final sound = _sound ??= FilmSound(
+      trackOf: (scene) => _scenes[scene].sound(),
+      clock: () => _time.value,
+      sceneCount: _scenes.length,
+    );
+    return sound.start(_index);
+  }
+
+  void _toggleSound() {
+    setState(() => _soundOn = !_soundOn);
+    _soundOn ? _startSound() : _sound?.pause();
+  }
+
+  void _setHidden(bool hidden) {
+    if (hidden == _hidden) return;
+    _hidden = hidden;
+    hidden ? _sound?.pause() : _startSound();
+    _updateTicker();
+  }
+
   void _updateTicker() {
-    final run = _playing && _still != true;
+    final run = _running;
     if (run && !_ticker.isActive) {
       _lastTick = Duration.zero;
       _ticker.start();
@@ -95,7 +173,18 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
     // Reduced motion: every scene is shown finished.
     _time.value = _still == true ? _scenes[target].duration : 0;
     if (target != _index) setState(() => _index = target);
-    _updateTicker();
+    final sound = _startSound();
+    if (target > 0 || sound == null) {
+      if (sound == null) _sound?.pause();
+      _updateTicker();
+      return;
+    }
+    // The film opens on a beep: the picture waits for the sound to be ready,
+    // but not for long.
+    _ticker.stop();
+    sound.timeout(const Duration(milliseconds: 600), onTimeout: () {}).whenComplete(() {
+      if (mounted) _updateTicker();
+    });
   }
 
   void _next() {
@@ -106,6 +195,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
 
   void _togglePlay() {
     setState(() => _playing = !_playing);
+    _playing ? _startSound() : _sound?.pause();
     _updateTicker();
   }
 
@@ -132,6 +222,11 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
   String _span(int n, String one, String many) =>
       context.tr(n > 1 ? many : one).replaceAll('{n}', _number(n));
 
+  static Future<SceneTrack> _file(String name) async => SceneTrack.file(name);
+
+  static Future<SoundSample> _sample(String name) async =>
+      SoundSample.fromWav(await rootBundle.load('assets/sounds/$name.wav'));
+
   List<_Scene> _buildScenes() {
     final r = widget.recap;
     final hours = r.totalWatchTime.inHours;
@@ -141,6 +236,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
       _Scene(
         duration: 7.2,
         draw: drawLeader,
+        sound: () => _file('recap_leader.mp3'),
         layers: (context, size) => [
           Center(
             child: _Reveal(
@@ -165,6 +261,12 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
       scenes.add(_Scene(
         duration: 8.5,
         draw: building(r.monthlyEpisodes),
+        sound: () async => SceneTrack.wav(buildingTrack(
+          r.monthlyEpisodes,
+          seconds: 8.5,
+          bell: await _sample('recap_bell'),
+          crickets: await _sample('recap_crickets'),
+        ).toWav()),
         layers: (context, size) => [
           _top(
             context,
@@ -197,6 +299,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
       scenes.add(_Scene(
         duration: 9,
         draw: sofaDays(hours / 24),
+        sound: () => _file('recap_days_${sofaTurns(hours / 24)}.mp3'),
         layers: (context, size) => [
           _top(
             context,
@@ -231,6 +334,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
       scenes.add(_Scene(
         duration: 7.5,
         draw: drawStage,
+        sound: () => _file('recap_curtain.mp3'),
         layers: (context, size) => [
           AnimatedBuilder(
             animation: _time,
@@ -283,6 +387,12 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
         duration: 7.5,
         dark: true,
         draw: drawTicketRays,
+        sound: () async => SceneTrack.wav(ticketTrack(
+          _stage == null ? const [] : pileFor(_stage!).landings,
+          seconds: 7.5,
+          taps: [for (var i = 1; i <= 3; i++) await _sample('recap_ticket_$i')],
+          till: await _sample('recap_till'),
+        ).toWav()),
         layers: (context, size) => [
           _top(
             context,
@@ -305,6 +415,8 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
       // The longer the list, the longer it rolls, within reason.
       duration: (7 + credits.length * .42).clamp(9, 20).toDouble(),
       draw: (canvas, size, t) => canvas.drawRect(Offset.zero & size, fill(AppColors.background)),
+      sound: () => _file('recap_credits.mp3'),
+      fadeSound: true,
       layers: (context, size) => [
         Positioned.fill(
           child: ClipRect(
@@ -337,6 +449,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
     scenes.add(_Scene(
       duration: 5,
       draw: drawSofaAtDusk,
+      sound: () => _file('recap_poster.mp3'),
       layers: (context, size) => [
         Positioned(
           left: 24,
@@ -448,6 +561,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
         const SingleActivator(LogicalKeyboardKey.arrowRight): _next,
         const SingleActivator(LogicalKeyboardKey.arrowLeft): _previous,
         const SingleActivator(LogicalKeyboardKey.space): _togglePlay,
+        const SingleActivator(LogicalKeyboardKey.keyM): _toggleSound,
         const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
       },
       child: Focus(
@@ -474,6 +588,19 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (_still != true)
+                          if (!_soundOn && widget.autoOpened && _index == 0)
+                            TextButton.icon(
+                              onPressed: _toggleSound,
+                              icon: Icon(Icons.volume_off, color: ink),
+                              label: Text(context.tr('recap.soundOn'), style: TextStyle(color: ink)),
+                            )
+                          else
+                            IconButton(
+                              icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off, color: ink),
+                              tooltip: context.tr(_soundOn ? 'recap.soundOff' : 'recap.soundOn'),
+                              onPressed: _toggleSound,
+                            ),
                         if (_still != true && !last)
                           IconButton(
                             icon: Icon(_playing ? Icons.pause : Icons.play_arrow, color: ink),
@@ -496,7 +623,7 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
             maxScaleFactor: 1.15,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final size = constraints.biggest;
+                final size = _stage = constraints.biggest;
                 return Stack(
                   // A new scene starts from fresh widgets, not from the
                   // previous one's.

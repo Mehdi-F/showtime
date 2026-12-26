@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../ambiance/ambiance.dart';
 import '../config/constants.dart';
+import '../sound/app_sounds.dart';
 
 enum AppThemeMode { light, dark, auto }
 
@@ -9,6 +10,7 @@ class SettingsProvider extends ChangeNotifier {
   static const _themeModeKey = 'settings_theme_mode';
   static const _languageKey = 'settings_language';
   static const _ambianceKey = 'settings_ambiance';
+  static const _soundsKey = 'settings_sounds';
   static const _enableNotificationsKey = 'settings_enable_notifications';
 
   AppThemeMode _themeMode = AppThemeMode.auto;
@@ -19,6 +21,7 @@ class SettingsProvider extends ChangeNotifier {
   AppThemeMode get themeMode => _themeMode;
   String get language => _language;
   bool get enableNotifications => _enableNotifications;
+  bool get soundsEnabled => AppSounds.enabled;
 
   /// The one picked in the settings ([Ambiance.none]: turned off), or null to
   /// follow the calendar.
@@ -34,6 +37,7 @@ class SettingsProvider extends ChangeNotifier {
     _themeMode = AppThemeMode.values[prefs.getInt(_themeModeKey) ?? 2]; // default to auto
     _language = prefs.getString(_languageKey) ?? 'fr';
     _enableNotifications = prefs.getBool(_enableNotificationsKey) ?? true;
+    AppSounds.enabled = prefs.getBool(_soundsKey) ?? true;
     _ambianceChoice = Ambiance.values.asNameMap()[prefs.getString(_ambianceKey)];
     notifyListeners();
   }
@@ -59,6 +63,13 @@ class SettingsProvider extends ChangeNotifier {
     } else {
       await prefs.setString(_ambianceKey, choice.name);
     }
+  }
+
+  Future<void> setSoundsEnabled(bool enabled) async {
+    AppSounds.enabled = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_soundsKey, enabled);
   }
 
   Future<void> setLanguage(String lang) async {

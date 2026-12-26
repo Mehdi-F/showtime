@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showtime/ambiance/ambiance.dart';
+import 'package:showtime/sound/app_sounds.dart';
 import 'package:showtime/logic/rewatch.dart';
 import 'package:showtime/models/library_item.dart';
 import 'package:showtime/models/rewatch_run.dart';
@@ -360,6 +361,61 @@ Future<void> loadTestFonts() async {
   }
 }
 
+/// Notes what would be heard instead of playing it.
+class FakeSoundOutput implements SoundOutput {
+  final played = <String>[];
+  final decks = <FakeSoundDeck>[];
+
+  @override
+  void prepare(String file) {}
+
+  @override
+  void effect(String file) => played.add(file);
+
+  @override
+  SoundDeck deck() {
+    final deck = FakeSoundDeck(played);
+    decks.add(deck);
+    return deck;
+  }
+}
+
+class FakeSoundDeck implements SoundDeck {
+  final List<String> played;
+  String? loaded;
+  bool playing = false;
+  bool disposed = false;
+  double volume = 1;
+  double from = -1;
+
+  FakeSoundDeck(this.played);
+
+  @override
+  Future<void> load(SceneTrack track) async => loaded = track.file ?? 'wav of ${track.wav!.length} bytes';
+
+  @override
+  Future<void> play({double from = 0}) async {
+    this.from = from;
+    playing = true;
+    played.add(loaded!);
+  }
+
+  @override
+  Future<void> pause() async => playing = false;
+
+  @override
+  Future<void> setVolume(double volume) async => this.volume = volume;
+
+  @override
+  Future<void> dispose() async {
+    playing = false;
+    disposed = true;
+  }
+}
+
+/// What the last [sampleApp] played.
+late FakeSoundOutput sounds;
+
 /// [ambiance] is fixed, whatever the date: pictures and tests must not change
 /// at Christmas.
 Widget sampleApp({
@@ -368,6 +424,7 @@ Widget sampleApp({
   double textScale = 1,
   Ambiance ambiance = Ambiance.none,
 }) {
+  AppSounds.output = sounds = FakeSoundOutput();
   final fakeLibrary = service ?? FakeLibraryService(sampleLibrary());
   final library = LibraryProvider(fakeLibrary)..watch('u1');
   final lists = ListsProvider(_FakeListsService())..watch('u1');

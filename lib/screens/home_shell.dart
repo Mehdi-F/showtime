@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../ambiance/ambiance.dart';
 import '../ambiance/ambiance_decor.dart';
+import '../sound/app_sounds.dart';
 import '../widgets/offline_banner.dart';
 import '../l10n/localization_context.dart';
 import '../providers/settings_provider.dart';
@@ -19,6 +21,12 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 3;
   late final Set<int> _visited = {_index};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppSounds.warmUp(context.ambiance);
+  }
 
   static const _screens = [
     SeriesScreen(),

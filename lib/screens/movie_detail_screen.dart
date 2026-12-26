@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/library_service.dart';
 import '../services/tmdb_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
 import '../widgets/add_bar.dart';
@@ -203,6 +204,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final choice = await _askRewatchChoice(showWatchedOnce: _rewatchCount > 0);
     if (!mounted || choice == null) return;
     if (choice == _RewatchChoice.rewatch) {
+      AppSounds.play(context, Sfx.check);
       final previousCount = _rewatchCount;
       final previousItem = _libraryItem;
       final now = DateTime.now();
@@ -243,6 +245,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       }
       return;
     }
+    AppSounds.play(context, Sfx.uncheck);
     final previousItem = _libraryItem;
     setState(() {
       _watched = false;
@@ -261,6 +264,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     }
   }
 
+  void _follow() {
+    AppSounds.play(context, Sfx.add);
+    _ensureFollowed();
+  }
+
   Future<void> _toggleFavorite() async {
     // Flip instantly, even if not followed yet — same fix as the watched
     // checkmark: awaiting _ensureFollowed() first meant favoriting a
@@ -269,6 +277,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final newValue = !_favorite;
     final previous = _favorite;
     setState(() => _favorite = newValue);
+    if (newValue) AppSounds.play(context, Sfx.favorite);
     final item = await _ensureFollowed();
     if (item == null) {
       if (mounted) setState(() => _favorite = previous);
@@ -457,7 +466,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             child: AnimatedOpacity(
               opacity: _libraryItem == null ? 1 : 0,
               duration: const Duration(milliseconds: 300),
-              child: AddBar(label: context.tr('media.addToLibrary'), onTap: _ensureFollowed),
+              child: AddBar(label: context.tr('media.addToLibrary'), onTap: _follow),
             ),
           ),
         );

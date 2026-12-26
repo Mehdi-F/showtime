@@ -36,6 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   firebase_core: ^3.6.0
   firebase_auth: ^5.3.1
+  audioplayers: ^6.5.0
   # Android's Google account window (lib/services/native_google_sign_in.dart).
   google_sign_in_android: ^7.0.0
   google_sign_in_platform_interface: ^3.0.0
@@ -85,6 +86,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Made by tool/sounds/make_sounds.mjs.
+  assets:
+    - assets/sounds/
 
   # Inter is bundled instead of downloaded at runtime (google_fonts did that):
   # text no longer renders in a fallback font and then jumps when Inter

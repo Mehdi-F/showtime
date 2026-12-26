@@ -383,7 +383,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     await prefs.setBool(key, true);
     if (!mounted) return;
-    unawaited(Navigator.of(context).push(appRoute(builder: (_) => YearRecapScreen(year: year))));
+    unawaited(Navigator.of(context).push(appRoute(
+      builder: (_) => YearRecapScreen(year: year, autoOpened: true),
+    )));
   }
 
   void _maybeResolveInitial() {

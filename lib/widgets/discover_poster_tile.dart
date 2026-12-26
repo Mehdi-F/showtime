@@ -7,6 +7,7 @@ import '../models/tmdb_models.dart';
 import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/library_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import 'app_page_route.dart';
 import '../screens/show_detail_screen.dart';
@@ -45,6 +46,7 @@ class DiscoverPosterTile extends StatelessWidget {
     final followed = existing != null;
 
     Future<void> follow() async {
+      AppSounds.play(context, Sfx.add);
       final uid = context.read<AuthProvider>().user!.uid;
       await context.read<LibraryService>().addToLibrary(uid: uid, tmdbId: media.id, type: media.type);
     }

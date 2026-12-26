@@ -30,7 +30,10 @@ bool isRecapSeason() {
 class YearRecapScreen extends StatefulWidget {
   final int year;
 
-  const YearRecapScreen({super.key, required this.year});
+  /// Whether the app opened it by itself, as it does once a year.
+  final bool autoOpened;
+
+  const YearRecapScreen({super.key, required this.year, this.autoOpened = false});
 
   @override
   State<YearRecapScreen> createState() => _YearRecapScreenState();
@@ -120,6 +123,7 @@ class _YearRecapScreenState extends State<YearRecapScreen> {
                           recap: recap,
                           viewer: user?.displayName ?? user?.email?.split('@').first ?? '',
                           onClose: () => Navigator.of(context).pop(),
+                          autoOpened: widget.autoOpened,
                         ),
                       ),
                     ),

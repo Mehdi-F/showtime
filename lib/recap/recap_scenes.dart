@@ -225,10 +225,12 @@ const _skies = <(double, Color, Color)>[
 
 const daysSceneRun = 6.4;
 
-/// The sun and moon go round three times at most, however many days there
-/// are: past that they would only flicker. The counter tells the rest.
+/// How many times the sun and moon go round. Three at most, however many days
+/// there are: past that they would only flicker. The counter tells the rest.
+int sofaTurns(double days) => days < 1 ? 1 : (days < 2 ? 2 : 3);
+
 SceneDrawing sofaDays(double days) {
-  final turns = days < 1 ? 1.0 : (days < 2 ? 2.0 : 3.0);
+  final turns = sofaTurns(days);
   return (c, s, t) {
     final phase = .78 + (turns - .3) * easeInOut(segment(t, .3, daysSceneRun)) + max(0.0, t - daysSceneRun) * .004;
     drawSofa(c, s, phase, t);

@@ -10,6 +10,7 @@ import '../providers/settings_provider.dart';
 import '../services/library_export_service.dart';
 import '../services/reminder_sync.dart';
 import '../services/tmdb_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
 
@@ -37,6 +38,7 @@ class SettingsScreen extends StatelessWidget {
           _buildSection(context, context.tr('settings.general'), [
             _buildLanguageOption(context),
             // Reminders are Android-only: the web build can't schedule them.
+            _buildSoundsOption(context),
             if (!kIsWeb) _buildNotificationsOption(context),
           ]),
           _buildSection(context, context.tr('settings.data'), [
@@ -210,6 +212,26 @@ class SettingsScreen extends StatelessWidget {
               style: TextStyle(color: context.colorTextPrimary),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSoundsOption(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Consumer<SettingsProvider>(
+        builder: (context, settings, _) => SwitchListTile(
+          title: Text(context.tr('settings.sounds'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(context.tr(kIsWeb ? 'settings.soundsDescWeb' : 'settings.soundsDesc')),
+          value: settings.soundsEnabled,
+          onChanged: (value) {
+            settings.setSoundsEnabled(value);
+            // Turned on: here is what it sounds like.
+            AppSounds.play(context, Sfx.check);
+          },
+          activeColor: context.colorAccent,
+          contentPadding: EdgeInsets.zero,
         ),
       ),
     );

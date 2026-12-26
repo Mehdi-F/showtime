@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../ambiance/ambiance.dart';
 import '../ambiance/ambiance_decor.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 
 class RoundCheck extends StatelessWidget {
@@ -16,7 +17,12 @@ class RoundCheck extends StatelessWidget {
       onTap: onTap == null
           ? null
           : () {
-              if (!checked) playAmbianceBurst(context);
+              // Unticking often asks something first: whoever does it plays its
+              // sound.
+              if (!checked) {
+                AppSounds.play(context, Sfx.check);
+                playAmbianceBurst(context);
+              }
               onTap!();
             },
       child: AnimatedContainer(

@@ -38,10 +38,16 @@ class TicketPile {
     // Played once in advance, to know how each ticket ends up.
     moveTo(lastDrop + 3);
     _landsUpsideDown = [for (final t in tickets) cos(t.angle) < 0];
+    landings.sort((a, b) => a.at.compareTo(b.at));
     _restart();
   }
 
   late final List<bool> _landsUpsideDown;
+
+  /// When each ticket first touches the floor or another one, and how fast it
+  /// was falling: what the sound goes by.
+  final List<({double at, double speed})> landings = [];
+  final Set<int> _landed = {};
 
   /// Whether to draw a ticket turned around from the start, so that it lands
   /// the right way up.
@@ -115,6 +121,11 @@ class TicketPile {
     void test(_Box a, _Box b, int key) {
       final contacts = _collide(a, b);
       if (contacts.isEmpty) return;
+      if (a != _walls[1] && a != _walls[2]) {
+        for (final box in [a, b]) {
+          if (box is Ticket && _landed.add(box.index)) landings.add((at: _time, speed: box.vy.abs()));
+        }
+      }
       final old = _pairs[key];
       if (old != null) {
         for (final c in contacts) {

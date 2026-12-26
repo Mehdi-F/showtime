@@ -17,6 +17,7 @@ import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/library_service.dart';
 import '../services/tmdb_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_progress_bar.dart';
 import '../widgets/app_page_route.dart';
@@ -604,6 +605,7 @@ class _ToWatchTabState extends State<_ToWatchTab> {
     int episode,
     bool newValue,
   ) {
+    if (!newValue) AppSounds.play(context, Sfx.uncheck);
     final uid = context.read<AuthProvider>().user!.uid;
     return context.read<LibraryService>().markEpisodeWatched(
       uid: uid,
@@ -639,6 +641,8 @@ class _ToWatchTabState extends State<_ToWatchTab> {
           )
         : untickRewatch(run: run, keys: [ep.key], counts: item.episodeRewatchCounts);
     if (change.counts.isEmpty) return;
+    if (!rewatched) AppSounds.play(context, Sfx.uncheck);
+    if (change.finished) AppSounds.play(context, Sfx.complete);
     final messenger = ScaffoldMessenger.of(context);
     final failed = context.tr('rewatch.saveFailed');
     if (change.finished) {
@@ -1416,6 +1420,7 @@ class _UpcomingTabState extends State<_UpcomingTab> {
     int episode,
     bool newValue,
   ) {
+    if (!newValue) AppSounds.play(context, Sfx.uncheck);
     final uid = context.read<AuthProvider>().user!.uid;
     return context.read<LibraryService>().markEpisodeWatched(
       uid: uid,

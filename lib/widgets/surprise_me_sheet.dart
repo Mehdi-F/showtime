@@ -9,6 +9,7 @@ import '../providers/library_provider.dart';
 import '../screens/movie_detail_screen.dart';
 import '../screens/show_detail_screen.dart';
 import '../services/tmdb_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../utils/concurrency.dart';
 import 'app_page_route.dart';
@@ -79,12 +80,14 @@ class _SurpriseSheetState extends State<_SurpriseSheet> {
       _pick = pool.isEmpty ? null : pool[Random().nextInt(pool.length)];
       _loading = false;
     });
+    if (pool.isNotEmpty) AppSounds.play(context, Sfx.dice);
   }
 
   void _reroll() {
     if (_pool.length <= 1) return;
     final current = _pick;
     final candidates = current == null ? _pool : _pool.where((c) => c.item.docId != current.item.docId).toList();
+    AppSounds.play(context, Sfx.dice);
     setState(() => _pick = candidates[Random().nextInt(candidates.length)]);
   }
 

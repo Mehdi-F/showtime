@@ -17,6 +17,7 @@ import '../providers/settings_provider.dart';
 import '../services/library_service.dart';
 import '../services/notification_service.dart';
 import '../services/tmdb_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bar.dart';
 import '../widgets/add_to_list_sheet.dart';
@@ -137,6 +138,11 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
   }
 
+  void _follow() {
+    AppSounds.play(context, Sfx.add);
+    _ensureFollowed();
+  }
+
   Future<void> _toggleFavorite() async {
     // Flip instantly, even if not followed yet — same fix as the watched
     // checkmarks: awaiting _ensureFollowed() first meant favoriting a
@@ -145,6 +151,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     final newValue = !_favorite;
     final previous = _favorite;
     setState(() => _favorite = newValue);
+    if (newValue) AppSounds.play(context, Sfx.favorite);
     final item = await _ensureFollowed();
     if (item == null) {
       if (mounted) setState(() => _favorite = previous);
@@ -367,6 +374,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     _celebrationEntry = entry;
     Overlay.of(context, rootOverlay: true).insert(entry);
     HapticFeedback.mediumImpact();
+    AppSounds.play(context, Sfx.complete);
     _celebrationController.forward(from: 0).whenComplete(_removeCelebration);
   }
 
@@ -526,8 +534,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     ));
   }
 
-  Future<void> _untickRewatch(List<String> keys) =>
-      _applyRewatch(untickRewatch(run: _rewatch!, keys: keys, counts: _rewatchCounts));
+  Future<void> _untickRewatch(List<String> keys) {
+    AppSounds.play(context, Sfx.uncheck);
+    return _applyRewatch(untickRewatch(run: _rewatch!, keys: keys, counts: _rewatchCounts));
+  }
 
   Future<void> _applyRewatch(RewatchChange change) async {
     final previousRun = _rewatch;
@@ -582,7 +592,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
 
   Future<void> _toggleRewatchedSeason(List<String> keys) async {
     final left = keys.where((k) => !_rewatch!.isDone(k)).toList();
-    if (left.isNotEmpty) return _tickRewatch(left);
+    if (left.isNotEmpty) {
+      AppSounds.play(context, Sfx.check);
+      return _tickRewatch(left);
+    }
     final confirmed = await showRewatchConfirm(
       context,
       title: context.tr('rewatch.uncheckSeasonTitle'),
@@ -647,6 +660,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       final choice = await _askRewatchChoice(showWatchedOnce: (_rewatchCounts[ep.key] ?? 0) > 0);
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
+        AppSounds.play(context, Sfx.check);
         final previousCount = _rewatchCounts[ep.key] ?? 0;
         final watchedAtBefore = Map.of(_knownWatchedAt);
         setState(() => _rewatchCounts[ep.key] = previousCount + 1);
@@ -670,6 +684,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         }
         return;
       }
+      AppSounds.play(context, Sfx.uncheck);
       setState(() => _watchedEpisodes[ep.key] = false);
       try {
         await library.markEpisodeWatched(
@@ -828,6 +843,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       );
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
+        AppSounds.play(context, Sfx.check);
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
         final watchedAtBefore = Map.of(_knownWatchedAt);
         setState(() {
@@ -871,6 +887,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         }
         return;
       }
+      AppSounds.play(context, Sfx.uncheck);
       setState(() {
         for (final k in keys) {
           _watchedEpisodes[k] = false;
@@ -898,6 +915,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
 
     // Not fully watched yet: mark it instantly, even if not followed yet.
+    AppSounds.play(context, Sfx.check);
     setState(() {
       for (final k in keys) {
         _watchedEpisodes[k] = true;
@@ -954,6 +972,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
       );
       if (!mounted || choice == null) return;
       if (choice == _RewatchChoice.rewatch) {
+        AppSounds.play(context, Sfx.check);
         final previousCounts = {for (final k in keys) k: _rewatchCounts[k] ?? 0};
         setState(() {
           for (final k in keys) {
@@ -998,6 +1017,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         }
         return;
       }
+      AppSounds.play(context, Sfx.uncheck);
       setState(() {
         for (final k in keys) {
           _watchedEpisodes[k] = false;
@@ -1019,6 +1039,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     }
 
     // Not fully watched yet: mark it instantly, even if not followed yet.
+    AppSounds.play(context, Sfx.check);
     setState(() {
       for (final k in keys) {
         _watchedEpisodes[k] = true;
@@ -1523,7 +1544,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
         child: AnimatedOpacity(
           opacity: _libraryItem == null ? 1 : 0,
           duration: const Duration(milliseconds: 300),
-          child: AddBar(label: 'AJOUTER LA SÉRIE', onTap: _ensureFollowed),
+          child: AddBar(label: 'AJOUTER LA SÉRIE', onTap: _follow),
         ),
       ),
     );

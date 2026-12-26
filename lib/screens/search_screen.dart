@@ -8,6 +8,7 @@ import '../providers/auth_provider.dart';
 import '../providers/library_provider.dart';
 import '../services/tmdb_service.dart';
 import '../services/library_service.dart';
+import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/discover_poster_tile.dart';
@@ -201,6 +202,7 @@ class _SearchScreenState extends State<SearchScreen> {
               if (added) {
                 await library.removeFromLibrary(uid: uid, tmdbId: result.id, type: result.mediaType);
               } else {
+                AppSounds.play(context, Sfx.add);
                 await library.addToLibrary(uid: uid, tmdbId: result.id, type: result.mediaType);
               }
             },
