@@ -109,9 +109,11 @@ class _DeviceDeck implements SoundDeck {
   );
 
   final _player = AudioPlayer();
+  bool _moved = false; // already played since it was loaded
 
   @override
   Future<void> load(SceneTrack track) async {
+    _moved = false;
     await _player.setAudioContext(_context);
     await _player.setReleaseMode(ReleaseMode.stop);
     final file = track.file, wav = track.wav;
@@ -124,7 +126,14 @@ class _DeviceDeck implements SoundDeck {
 
   @override
   Future<void> play({double from = 0}) async {
-    await _player.seek(Duration(microseconds: (from * 1e6).round()));
+    // The player answers once it has moved. Should that answer get lost, a
+    // sound slightly off is better than none.
+    if (_moved || from > .06) {
+      await _player
+          .seek(Duration(microseconds: (from * 1e6).round()))
+          .timeout(const Duration(milliseconds: 500), onTimeout: () {});
+    }
+    _moved = true;
     await _player.resume();
   }
 
