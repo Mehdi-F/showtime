@@ -29,6 +29,65 @@ RewatchRun? buildRewatch({
   );
 }
 
+/// Picks up a rewatch that was only recorded with "+1 Revue" until now, so
+/// those episodes don't have to be ticked a second time.
+///
+/// An episode belongs to it when it has been rewatched more often than the
+/// series as a whole. It starts at the season of [from] (by default, the
+/// last episode rewatched), or earlier when the seasons just before are
+/// entirely rewatched too: one favourite episode seen again years ago in
+/// season 1 must not send someone who is in season 5 back to the beginning.
+///
+/// Null when there is nothing to pick up, or nothing left after it.
+RewatchRun? resumeRewatch({
+  required List<EpisodeRef> episodesInOrder,
+  required Map<String, bool> watchedEpisodes,
+  required Map<String, int> counts,
+  required Map<String, DateTime> watchedAt,
+  required int completedRewatches,
+  required DateTime now,
+  String? from,
+}) {
+  final base = countFullRewatches(
+    completed: completedRewatches,
+    watchedEpisodes: watchedEpisodes,
+    counts: counts,
+  );
+  final watched = [
+    for (final e in episodesInOrder)
+      if (e.seasonNumber >= 1 && watchedEpisodes[e.key] == true) e,
+  ];
+  bool again(EpisodeRef e) => (counts[e.key] ?? 0) > base;
+
+  EpisodeRef? anchor;
+  for (final e in watched.where(again)) {
+    if (from != null) {
+      if (e.key == from) anchor = e;
+      continue;
+    }
+    final best = anchor == null ? null : watchedAt[anchor.key];
+    final date = watchedAt[e.key];
+    if (anchor == null || best == null || (date != null && !date.isBefore(best))) anchor = e;
+  }
+  if (anchor == null) return null;
+
+  var startSeason = anchor.seasonNumber;
+  final earlier = {for (final e in watched) e.seasonNumber}.where((n) => n < startSeason).toList()
+    ..sort((a, b) => b.compareTo(a));
+  for (final n in earlier) {
+    if (!watched.where((e) => e.seasonNumber == n).every(again)) break;
+    startSeason = n;
+  }
+
+  final run = buildRewatch(
+    episodesInOrder: episodesInOrder,
+    watchedEpisodes: watchedEpisodes,
+    startSeason: startSeason,
+    now: now,
+  )?.tick([for (final e in watched.where(again)) e.key], watchedAt);
+  return run == null || run.left.isEmpty ? null : run;
+}
+
 /// What is left to rewatch, in viewing order. Episodes that no longer exist
 /// on TMDB, or that were marked as not watched since, are skipped, so they
 /// can't keep a rewatch open forever.

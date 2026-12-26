@@ -169,6 +169,63 @@ void main() {
     expect(showsNewEpisodeDuring(run, _ep(2, 2)), isFalse);
   });
 
+  group('picking up a rewatch only recorded with "+1 Revue"', () {
+    RewatchRun? resume(Map<String, int> counts, {String? from, Map<String, DateTime> dates = const {}, int completed = 0}) =>
+        resumeRewatch(
+          episodesInOrder: _episodes,
+          watchedEpisodes: _allWatched,
+          counts: counts,
+          watchedAt: dates,
+          completedRewatches: completed,
+          now: _now,
+          from: from,
+        );
+
+    test('episodes already marked stay done, the next one follows', () {
+      final run = resume({'s1e1': 1, 's1e2': 1}, from: 's1e2')!;
+      expect(run.done.keys.toSet(), {'s1e1', 's1e2'});
+      expect(run.full, isTrue);
+      expect(
+        remainingRewatch(run: run, episodesInOrder: _episodes, watchedEpisodes: _allWatched).first.key,
+        's1e3',
+      );
+    });
+
+    test('a whole first season then the second: still the full series', () {
+      final run = resume({'s1e1': 1, 's1e2': 1, 's1e3': 1, 's2e1': 1}, from: 's2e1')!;
+      expect(run.startSeason, 1);
+      expect(run.full, isTrue);
+      expect(run.left, {'s2e2'});
+    });
+
+    test('one episode seen again in season 1 does not pull season 2 back', () {
+      final run = resume({'s1e2': 1, 's2e1': 1}, from: 's2e1')!;
+      expect(run.startSeason, 2);
+      expect(run.left, {'s2e2'});
+      expect(run.done.keys, ['s2e1']);
+    });
+
+    test('without a given episode, starts from the last one rewatched', () {
+      final run = resume(
+        {'s1e2': 1, 's2e1': 1},
+        dates: {'s1e2': DateTime(2026, 12, 20), 's2e1': DateTime(2022)},
+      )!;
+      expect(run.startSeason, 1);
+      expect(run.done.keys.toSet(), {'s1e2', 's2e1'});
+    });
+
+    test('after a complete rewatch, only the new round counts', () {
+      final counts = {for (final k in _allWatched.keys) k: 1};
+      expect(resume(counts, completed: 1), isNull);
+      expect(resume({...counts, 's1e1': 2}, completed: 1)!.done.keys, ['s1e1']);
+    });
+
+    test('nothing marked, or nothing left: nothing to pick up', () {
+      expect(resume(const {}), isNull);
+      expect(resume({'s2e1': 1, 's2e2': 1}, from: 's2e2'), isNull);
+    });
+  });
+
   test('survives a save and reload', () {
     final run = _tick(_start(), ['s1e1'], watchedAt: {'s1e1': DateTime(2024)}).run!;
     final item = _item(completed: 1, run: run);

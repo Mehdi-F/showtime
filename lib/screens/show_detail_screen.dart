@@ -437,14 +437,19 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     final item = _libraryItem;
     final seasons = _rewatchableSeasons;
     if (item == null || seasons.isEmpty) return;
-    final startSeason = seasons.length == 1
-        ? seasons.first
-        : await showRewatchStartSheet(
-            context,
-            seasons: seasons,
-            seasonName: (n) => _details?.seasons.where((s) => s.seasonNumber == n).firstOrNull?.name ?? 'S$n',
-          );
-    if (startSeason == null || !mounted) return;
+    final resumed = _resumableRewatch(_knownWatchedAt);
+    var startSeason = seasons.first;
+    if (seasons.length > 1 || resumed != null) {
+      final choice = await showRewatchStartSheet(
+        context,
+        seasons: seasons,
+        seasonName: (n) => _details?.seasons.where((s) => s.seasonNumber == n).firstOrNull?.name ?? 'S$n',
+        resumeCount: resumed?.done.length,
+      );
+      if (choice == null || !mounted) return;
+      if (choice == rewatchResume) return _saveNewRewatch(resumed!);
+      startSeason = choice;
+    }
     final run = buildRewatch(
       episodesInOrder: _mainEpisodesInOrder,
       watchedEpisodes: _watchedEpisodes,
@@ -454,6 +459,16 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
     if (run == null) return;
     await _saveNewRewatch(run);
   }
+
+  RewatchRun? _resumableRewatch(Map<String, DateTime> watchedAt, {String? from}) => resumeRewatch(
+        episodesInOrder: _mainEpisodesInOrder,
+        watchedEpisodes: _watchedEpisodes,
+        counts: _rewatchCounts,
+        watchedAt: watchedAt,
+        completedRewatches: _completedRewatches,
+        now: DateTime.now(),
+        from: from,
+      );
 
   Future<void> _saveNewRewatch(RewatchRun run) async {
     setState(() {
@@ -595,18 +610,14 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> with TickerProvider
   }
 
   /// After a "+1 Revue" outside of any tracked rewatch: that's usually the
-  /// start of one, so offer to follow it from there.
+  /// start of one, so offer to follow it from there, episodes already marked
+  /// that way included.
   void _suggestRewatch(List<String> keys, Map<String, DateTime> watchedAtBefore) {
     if (!mounted || _rewatch != null) return;
     final first = _mainEpisodesInOrder.where((e) => keys.contains(e.key)).firstOrNull;
     if (first == null) return;
-    final run = buildRewatch(
-      episodesInOrder: _mainEpisodesInOrder,
-      watchedEpisodes: _watchedEpisodes,
-      startSeason: first.seasonNumber,
-      now: DateTime.now(),
-    )?.tick(keys, watchedAtBefore);
-    if (run == null || run.left.isEmpty) return;
+    final run = _resumableRewatch(watchedAtBefore, from: first.key);
+    if (run == null) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(

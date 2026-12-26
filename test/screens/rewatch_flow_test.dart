@@ -14,12 +14,14 @@ void main() {
 
   late FakeLibraryService service;
 
-  Future<void> open(WidgetTester tester, {int? show}) async {
+  // [marked]: episodes already "+1 Revue" before the show is opened.
+  Future<void> open(WidgetTester tester, {int? show, List<String> marked = const []}) async {
     SharedPreferences.setMockInitialValues({
       'recap_shown_${sampleNow.year}': true,
       'recap_shown_${sampleNow.year - 1}': true,
     });
     service = FakeLibraryService(sampleLibrary());
+    if (marked.isNotEmpty) await service.incrementRewatch(uid: 'u1', tmdbId: show!, episodeKeys: marked);
     tester.view.physicalSize = const Size(390, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -158,6 +160,34 @@ void main() {
     final run = service.show(107).rewatch!;
     expect(run.done.length, 1);
     expect(service.show(107).episodeRewatchCounts[run.done.keys.single], 1);
+    await close(tester);
+  });
+
+  testWidgets('episodes marked "+1 Revue" before tracking existed are picked up', (tester) async {
+    await open(tester, show: 107, marked: ['s1e1', 's1e2', 's1e3']);
+    await tester.tap(checkOf('4. Épisode 4'));
+    await settle(tester);
+    await tester.tap(find.text('+1 Revue'));
+    await settle(tester);
+    await tester.tap(find.text('SUIVRE'));
+    await settle(tester);
+    final item = service.show(107);
+    expect(item.rewatch!.done.keys.toSet(), {'s1e1', 's1e2', 's1e3', 's1e4'});
+    expect(item.episodeRewatchCounts['s1e1'], 1); // not counted twice
+    expect(find.text('4 épisodes revus sur 17'), findsOneWidget);
+    expect(find.text('2E VISIONNAGE'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('"Revoir la série" offers to go on from there, or to start over', (tester) async {
+    await open(tester, show: 107, marked: ['s1e1', 's1e2']);
+    await tester.tap(find.text('Revoir la série'));
+    await settle(tester);
+    expect(find.text('2 épisodes déjà marqués comme revus'), findsOneWidget);
+    await tester.tap(find.text('Là où tu en es'));
+    await settle(tester);
+    expect(service.show(107).rewatch!.done.length, 2);
+    expect(find.text('S01 | E03'), findsOneWidget);
     await close(tester);
   });
 

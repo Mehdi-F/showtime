@@ -74,11 +74,17 @@ class RewatchProgress extends StatelessWidget {
   }
 }
 
-/// Asks where to rewatch from. Returns the first season, or null.
+/// [showRewatchStartSheet]'s answer for "pick up where I am".
+const rewatchResume = -1;
+
+/// Asks where to rewatch from. Returns the first season, [rewatchResume], or
+/// null. [resumeCount] is how many episodes were already marked as rewatched
+/// before tracking; null hides that choice.
 Future<int?> showRewatchStartSheet(
   BuildContext context, {
   required List<int> seasons,
   required String Function(int season) seasonName,
+  int? resumeCount,
 }) {
   return showModalBottomSheet<int>(
     context: context,
@@ -105,6 +111,22 @@ Future<int?> showRewatchStartSheet(
                 shrinkWrap: true,
                 padding: const EdgeInsets.only(bottom: 12),
                 children: [
+                  if (resumeCount != null)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                      leading: Icon(Icons.play_arrow_rounded, color: context.colorAccentText),
+                      title: Text(
+                        context.tr('rewatch.resume'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        context
+                            .tr(resumeCount > 1 ? 'rewatch.resumeCounts' : 'rewatch.resumeCount')
+                            .replaceAll('{n}', '$resumeCount'),
+                        style: TextStyle(color: context.colorTextSecondary),
+                      ),
+                      onTap: () => Navigator.of(context).pop(rewatchResume),
+                    ),
                   for (final (i, season) in seasons.indexed)
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
