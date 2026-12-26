@@ -9,7 +9,7 @@ const RESOURCES = {"index.html": "2ae45abead94cf1c69917b8396daff74",
 "version.json": "d8488e820702fde798557499610e02d4",
 "flutter.js": "24bc71911b75b5f8135c949e27a2984e",
 "assets/AssetManifest.bin": "c57c757dae737f5db08ca0c48a15239f",
-"assets/fonts/MaterialIcons-Regular.otf": "9af7451c38fd211e762efe62ce82dd61",
+"assets/fonts/MaterialIcons-Regular.otf": "cd9adf0aabded6ef219d5999f3300829",
 "assets/NOTICES": "6a12aa24401abf9d9414d10fc901cb66",
 "assets/AssetManifest.bin.json": "4c04e3f8692532a8646a56f03171a58d",
 "assets/assets/fonts/Inter-ExtraBold.ttf": "1cff194dea814f19fd9a3daee88cb672",
@@ -38,8 +38,8 @@ const RESOURCES = {"index.html": "2ae45abead94cf1c69917b8396daff74",
 "canvaskit/skwasm_heavy.wasm": "b0be7910760d205ea4e011458df6ee01",
 "canvaskit/canvaskit.wasm": "9b6a7830bf26959b200594729d73538e",
 "favicon.png": "62e3496a1f1b08989ec0c73d54d53980",
-"flutter_bootstrap.js": "e374f9a6234855556dc4a83efab9f6db",
-"main.dart.js": "8a0f4511701a9173ae00ed46dad7e46c"};
+"flutter_bootstrap.js": "d55b2d7331fe9eee966e3bf841087aa1",
+"main.dart.js": "f75e3714c9d7518c6c5f1a366bf974de"};
 // The application shell files that are downloaded before a service worker can
 // start.
 const CORE = ["main.dart.js",
