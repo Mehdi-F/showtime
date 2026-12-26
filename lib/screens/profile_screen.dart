@@ -10,6 +10,7 @@ import '../l10n/localization_context.dart';
 import '../utils/title_loader.dart';
 import '../utils/date_utils.dart';
 import '../providers/settings_provider.dart';
+import '../logic/year_recap.dart';
 import '../logic/rewatch.dart';
 import '../models/library_item.dart';
 import '../models/watch_list.dart';
@@ -362,20 +363,25 @@ class _ProfileBodyState extends State<_ProfileBody> {
   // Surfaces the recap on its own, like other "wrapped" features do, once
   // per year, during the Dec 26 – Jan 31 window (i.e. once the year being
   // recapped is essentially or fully over).
-  int? get _autoRecapYear => isRecapSeason() ? currentRecapYear() : null;
+  //
+  // Only once the library is there and the year has something in it. It used
+  // to open straight from initState, before the first snapshot, so everyone
+  // was greeted with "not enough activity" and the one showing was spent.
+  bool _recapHandled = false;
 
   Future<void> _maybeAutoShowRecap() async {
-    final year = _autoRecapYear;
-    if (year == null) return;
+    if (_recapHandled || !widget.isLoaded || !isRecapSeason()) return;
+    final year = currentRecapYear();
+    if (!hasActivityInYear(widget.items, year)) return;
+    _recapHandled = true;
     final prefs = await SharedPreferences.getInstance();
     final key = 'recap_shown_$year';
     if (prefs.getBool(key) == true) return;
+    // Something else was opened meanwhile: leave it for the next launch.
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     await prefs.setBool(key, true);
     if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      Navigator.of(context).push(appRoute(builder: (_) => YearRecapScreen(year: year)));
-    });
+    unawaited(Navigator.of(context).push(appRoute(builder: (_) => YearRecapScreen(year: year))));
   }
 
   void _maybeResolveInitial() {
@@ -422,6 +428,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   void didUpdateWidget(covariant _ProfileBody oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _maybeAutoShowRecap();
     // ProfileScreen watches Library, Auth, and Lists providers together, so
     // this widget rebuilds whenever any of them changes — not just when the
     // library actually did. LibraryProvider only hands out a new `items`

@@ -6,18 +6,22 @@ import '../providers/library_provider.dart';
 import '../services/tmdb_service.dart';
 import '../theme/app_theme.dart';
 
+/// The date the recap goes by; tests set their own.
+@visibleForTesting
+DateTime Function() recapClock = DateTime.now;
+
 /// The year to show by default: the previous year for the whole of January
 /// (it just ended and is the more interesting recap), the current year
 /// otherwise.
 int currentRecapYear() {
-  final now = DateTime.now();
+  final now = recapClock();
   return now.month == 1 ? now.year - 1 : now.year;
 }
 
 /// The window during which the recap is relevant enough to surface on the
 /// profile screen — same Dec 26 - Jan 31 range as the auto-popup.
 bool isRecapSeason() {
-  final now = DateTime.now();
+  final now = recapClock();
   return (now.month == 12 && now.day >= 26) || now.month == 1;
 }
 
@@ -35,15 +39,32 @@ class _YearRecapScreenState extends State<YearRecapScreen> {
   bool _error = false;
   final _controller = PageController();
   int _page = 0;
+  late final LibraryProvider _library;
 
   @override
   void initState() {
     super.initState();
+    _library = context.read<LibraryProvider>()..addListener(_loadOnceReady);
+    _loadOnceReady();
+  }
+
+  // Before the library's first snapshot, `items` is an empty placeholder and
+  // would make for an empty recap.
+  void _loadOnceReady() {
+    if (!_library.isLoaded) return;
+    _library.removeListener(_loadOnceReady);
     _load();
   }
 
+  @override
+  void dispose() {
+    _library.removeListener(_loadOnceReady);
+    _controller.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final items = context.read<LibraryProvider>().items;
+    final items = _library.items;
     final tmdb = context.read<TmdbService>();
     try {
       final recap = await computeYearRecap(items: items, tmdb: tmdb, year: widget.year);
@@ -109,38 +130,43 @@ class _YearRecapScreenState extends State<YearRecapScreen> {
     _controller.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
+  Widget _message(String text) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
+        ),
+      );
+
+  // Anything other than the recap itself. These had no way out on screen.
+  Widget _closable(Widget child) => Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Center(child: child),
+              Positioned(
+                top: 16,
+                right: 8,
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final recap = _recap;
     if (_error) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: Text(context.tr('recap.error'), style: const TextStyle(color: AppColors.textSecondary)),
-        ),
-      );
+      return _closable(_message(context.tr('recap.error')));
     }
-    if (recap == null) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (recap.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              context.tr('recap.empty'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 16),
-            ),
-          ),
-        ),
-      );
-    }
+    if (recap == null) return _closable(const CircularProgressIndicator());
+    if (recap.isEmpty) return _closable(_message(context.tr('recap.empty')));
 
     final pages = _buildPages(recap, context);
 

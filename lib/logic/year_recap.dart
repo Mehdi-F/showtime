@@ -28,6 +28,12 @@ class YearRecap {
   bool get isEmpty => episodesWatched == 0 && moviesWatched == 0;
 }
 
+/// Whether [year] has anything to recap. Same rule as [YearRecap.isEmpty],
+/// without going to TMDB for the runtimes.
+bool hasActivityInYear(List<LibraryItem> items, int year) => items.any((i) => i.type == 'tv'
+    ? i.episodeWatchedAt.values.any((d) => d.year == year)
+    : i.watched && i.watchedAt?.year == year);
+
 /// Builds a "wrapped"-style recap of the given year from local library data
 /// — episode/movie runtimes are fetched from TMDB (once per title) to total
 /// watch time. Rewatches count once towards time (no per-rewatch timestamp
