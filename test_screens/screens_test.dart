@@ -162,7 +162,7 @@ void main() {
       await tester.pumpWidget(LaunchIntro(app: Future.value(app), alreadyDrawn: false));
       await tester.pump();
       var at = 0;
-      for (final ms in [300, 600, 1000, 2350, 2500, 2650]) {
+      for (final ms in [600, 1000, 1275, 1425, 1500, 1575]) {
         while (at < ms) {
           await tester.pump(const Duration(milliseconds: 25));
           at += 25;
