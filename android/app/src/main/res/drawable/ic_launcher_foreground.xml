@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tool/logo/make_logo.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.648"
+        android:scaleY="0.648"
+        android:translateX="21.6"
+        android:translateY="21.6">
+        <path
+            android:pathData="M56.409,31.300A7.4,7.4 0 1,0 50,42.4A22.6,22.6 0 1,1 30.428,76.300"
+            android:strokeColor="#FFF3CF"
+            android:strokeWidth="6.4" />
+        <path
+            android:pathData="M62.990,27.500A15,15 0 1,0 50,50A15,15 0 1,1 37.010,72.500"
+            android:strokeColor="#F6C945"
+            android:strokeWidth="6.4" />
+        <path
+            android:pathData="M69.572,23.700A22.6,22.6 0 1,0 50,57.6A7.4,7.4 0 1,1 43.591,68.700"
+            android:strokeColor="#FF8A2B"
+            android:strokeWidth="6.4" />
+    </group>
+</vector>

@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:showtime/ambiance/ambiance.dart';
 import 'package:showtime/models/library_item.dart';
+import 'package:showtime/screens/login_screen.dart';
 import 'package:showtime/screens/settings_screen.dart';
 import 'package:showtime/screens/show_detail_screen.dart';
 import 'package:showtime/screens/year_recap_screen.dart';
+import 'package:showtime/widgets/launch_intro.dart';
 import 'package:showtime/widgets/round_check.dart';
 import 'package:showtime/widgets/view_mode_toggle.dart';
 
@@ -145,6 +147,34 @@ void main() {
         await _shot(tester, '$name-reglages');
       }
       await tester.pump(const Duration(seconds: 10));
+      tester.takeException();
+    });
+  }
+
+  // The opening screen, from the first ray to the iris.
+  for (final ambiance in [Ambiance.none, Ambiance.newYear, Ambiance.pride]) {
+    testWidgets('intro ${ambiance.name}', (tester) async {
+      SharedPreferences.setMockInitialValues({'settings_ambiance': ambiance.name, 'recap_shown_2026': true, 'recap_shown_2027': true});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final app = sampleApp(dark: ambiance != Ambiance.pride, ambiance: ambiance);
+      await tester.pumpWidget(LaunchIntro(app: Future.value(app), alreadyDrawn: false));
+      await tester.pump();
+      var at = 0;
+      for (final ms in [300, 600, 1000, 2350, 2500, 2650]) {
+        while (at < ms) {
+          await tester.pump(const Duration(milliseconds: 25));
+          at += 25;
+        }
+        await expectLater(find.byType(LaunchIntro), matchesGoldenFile('goldens/intro-${ambiance.name}-${'$ms'.padLeft(4, '0')}.png'));
+      }
+      await tester.pump(const Duration(seconds: 10));
+      if (ambiance != Ambiance.newYear) {
+        tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => const LoginScreen()));
+        await settle(tester);
+        await _shot(tester, 'connexion-${ambiance.name}');
+      }
       tester.takeException();
     });
   }

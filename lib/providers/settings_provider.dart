@@ -38,9 +38,14 @@ class SettingsProvider extends ChangeNotifier {
     _language = prefs.getString(_languageKey) ?? 'fr';
     _enableNotifications = prefs.getBool(_enableNotificationsKey) ?? true;
     AppSounds.enabled = prefs.getBool(_soundsKey) ?? true;
-    _ambianceChoice = Ambiance.values.asNameMap()[prefs.getString(_ambianceKey)];
+    _ambianceChoice = _savedChoice(prefs);
     notifyListeners();
   }
+
+  static Ambiance? _savedChoice(SharedPreferences prefs) => Ambiance.values.asNameMap()[prefs.getString(_ambianceKey)];
+
+  /// For the opening screen, which comes before any provider.
+  static Ambiance savedAmbiance(SharedPreferences prefs) => _savedChoice(prefs) ?? ambianceOn(ambianceClock());
 
   // These all notify *before* awaiting SharedPreferences on purpose: the
   // in-memory value is already correct at that point, and persistence is

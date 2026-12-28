@@ -12,6 +12,7 @@ import '../sound/app_sounds.dart';
 import '../sound/film_sound.dart';
 import '../sound/soundtrack.dart';
 import '../theme/app_theme.dart';
+import '../widgets/showtime_logo.dart';
 import 'recap_scenes.dart';
 import 'ticket_pile.dart';
 
@@ -454,12 +455,14 @@ class _RecapFilmState extends State<RecapFilm> with SingleTickerProviderStateMix
         Positioned(
           left: 24,
           right: 24,
-          top: 64 + MediaQuery.paddingOf(context).top,
+          top: 40 + MediaQuery.paddingOf(context).top,
           child: _Reveal(
             time: _time,
             at: .4,
             child: Column(
               children: [
+                const ShowtimeLogo(size: 60),
+                const SizedBox(height: 6),
                 Text(tr('recap.posterTitle'), textAlign: TextAlign.center, style: _heading),
                 Text('${r.year}', style: _huge(min(size.width * .27, 120))),
               ],

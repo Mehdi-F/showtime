@@ -4,9 +4,22 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization_context.dart';
+import '../widgets/launch_intro.dart';
+import '../widgets/showtime_logo.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  @override
+  void initState() {
+    super.initState();
+    LaunchIntro.firstScreenReady();
+  }
 
   static const _cancelCodes = {
     'popup-closed-by-user',
@@ -38,12 +51,14 @@ class LoginScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            const ShowtimeLogo(size: 104, tile: true),
+            const SizedBox(height: 20),
+            Text(
               'Showtime',
               style: TextStyle(
                 fontSize: 36,
                 fontWeight: FontWeight.w800,
-                color: AppColors.accent,
+                color: context.colorAccentText,
                 letterSpacing: 0.5,
               ),
             ),

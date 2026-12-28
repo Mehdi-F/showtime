@@ -66,6 +66,18 @@ extension AmbianceLook on Ambiance {
         Ambiance.christmas => const Color(0xFFB3261E),
       };
 
+  /// The logo's rays of light, from the first to the last.
+  List<Color> get rays => switch (this) {
+        Ambiance.none => const [Color(0xFFFFF3CF), Color(0xFFF6C945), Color(0xFFFF8A2B)],
+        Ambiance.newYear => const [Color(0xFFFFFFFF), Color(0xFFFFD45C), Color(0xFF6BE0FF)],
+        Ambiance.valentine => const [Color(0xFFFFC9D3), Color(0xFFFF9DB0), Color(0xFFFF4D72)],
+        Ambiance.pride => prideColors,
+        Ambiance.bastilleDay => const [Color(0xFF4D7DFF), Color(0xFFFFFFFF), Color(0xFFFF4D55)],
+        Ambiance.pinkOctober => const [Color(0xFFFF6FAE), Color(0xFFFFB3D3), Color(0xFFFFFFFF)],
+        Ambiance.halloween => const [Color(0xFFA86BFF), Color(0xFFFF8F26), Color(0xFFFFD88A)],
+        Ambiance.christmas => const [Color(0xFFFF5A52), Color(0xFFFFFFFF), Color(0xFF3DB55B)],
+      };
+
   /// What bursts out when something is ticked as watched.
   List<Color> get sparks => switch (this) {
         Ambiance.none => const [],

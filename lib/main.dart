@@ -20,15 +20,22 @@ import 'providers/lists_provider.dart';
 import 'providers/settings_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
+import 'widgets/launch_intro.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(LaunchIntro(app: _start()));
+}
+
+/// What the app can't be built without. The opening screen is already on.
+Future<Widget> _start() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   // Firestore keeps a local copy of the library, so the first snapshot at
   // launch comes from the device instead of waiting on the network.
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
-  runApp(const ShowtimeApp());
-  unawaited(NotificationService.instance.init());
+  // Not before the first screen: see init.
+  unawaited(LaunchIntro.finished.then((_) => NotificationService.instance.init()));
+  return const ShowtimeApp();
 }
 
 class ShowtimeApp extends StatelessWidget {

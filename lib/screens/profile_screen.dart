@@ -24,6 +24,7 @@ import '../services/library_service.dart';
 import '../services/lists_service.dart';
 import '../services/tmdb_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/launch_intro.dart';
 import '../widgets/animated_progress_bar.dart';
 import '../widgets/app_page_route.dart';
 import '../widgets/fade_in_entry.dart';
@@ -379,6 +380,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     final prefs = await SharedPreferences.getInstance();
     final key = 'recap_shown_$year';
     if (prefs.getBool(key) == true) return;
+    await LaunchIntro.finished;
     // Something else was opened meanwhile: leave it for the next launch.
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     await prefs.setBool(key, true);
@@ -474,6 +476,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     if (isInitial) {
       load.readyToShow.whenComplete(() {
         if (mounted) setState(() => _showContent = true);
+        LaunchIntro.firstScreenReady();
       });
     }
     unawaited(load.done.whenComplete(() {

@@ -6,6 +6,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../config/constants.dart';
 import '../screens/show_detail_screen.dart';
+import '../theme/app_theme.dart';
 import '../widgets/app_page_route.dart';
 
 /// Local (on-device) episode-reminder notifications — no backend involved.
@@ -22,8 +23,8 @@ class NotificationService {
 
   static bool get isSupported => !kIsWeb;
 
-  /// Safe to call more than once. main() starts it right after the first
-  /// frame instead of before it: loading the timezone database takes a
+  /// Safe to call more than once. main() starts it once the opening screen is
+  /// over instead of before it: loading the timezone database takes a
   /// noticeable moment and nothing needs it for the first screen.
   Future<void> init() => _ready ??= _init();
 
@@ -37,7 +38,7 @@ class NotificationService {
     }
 
     await _plugin.initialize(
-      const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+      const InitializationSettings(android: AndroidInitializationSettings('@drawable/ic_stat_showtime')),
       onDidReceiveNotificationResponse: _onNotificationTapped,
     );
   }
@@ -82,6 +83,7 @@ class NotificationService {
           'Rappels d\'épisodes',
           channelDescription: 'Rappel la veille de la sortie d\'un nouvel épisode',
           importance: Importance.defaultImportance,
+          color: AppColors.accent,
         ),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
