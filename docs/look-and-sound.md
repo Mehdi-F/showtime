@@ -20,6 +20,8 @@ pip install cairosvg
 python tool/logo/make_logo.py
 ```
 
+On Windows, `cairosvg` also needs the Cairo library.
+
 Do not run `flutter_launcher_icons`: it is still in `pubspec.yaml`, but it would
 replace the Android icons with its own.
 
