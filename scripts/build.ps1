@@ -19,6 +19,8 @@
 
 .PARAMETER Install
   With -Target apk, adb install -r the result onto the connected device.
+  This APK is signed with the computer's debug key: Android refuses it over
+  one downloaded from the GitHub releases, which has to be uninstalled first.
 
 .EXAMPLE
   .\scripts\build.ps1 -Target apk -Install
@@ -84,11 +86,9 @@ try {
 
         'web' {
             # Mirrors .github/workflows/deploy.yml so a local build behaves
-            # like the deployed one: /showtime/ is the GitHub Pages subpath,
-            # and offline-first lets the service worker precache the shell.
+            # like the deployed one: /showtime/ is the GitHub Pages subpath.
             flutter build web --release `
                 --base-href /showtime/ `
-                --pwa-strategy=offline-first `
                 --dart-define-from-file=dart_define.json
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
