@@ -1,54 +1,91 @@
 # Showtime
 
-A personal TV show & movie tracker — a TV Time replacement built with Flutter Web.
+A personal TV show and movie tracker, made to replace TV Time. It runs on the
+web and on Android, from the same Flutter code.
 
-Track what you're watching, get notified about new episodes, browse and discover
-new shows/movies, keep custom lists, and follow friends' libraries — all backed
-by [TMDB](https://www.themoviedb.org/) for metadata and Firebase for auth/storage.
+- **Web:** https://mehdi-f.github.io/showtime/
+- **Android:** download the latest `showtime-N.apk` from the
+  [releases](https://github.com/Mehdi-F/showtime/releases/latest). Every version
+  is signed with the same key, so it installs over the previous one.
 
-Live at: https://mehdi-f.github.io/showtime/
+You sign in with a Google account. The library is stored in Firebase, so the
+site and the phone always show the same thing. Show and movie data comes from
+[TMDB](https://www.themoviedb.org/). The app is in French and English.
 
-## Features
+## What it does
 
-- **Séries / Films** — track what you're watching, mark episodes/movies as
-  watched, see what's next to watch and what's coming up.
-- **Explorer** — discover trending, popular, and top-rated shows/movies by genre.
-- **Profile** — stats (episodes watched, watch time), custom lists, and
-  carousels of your series/films/favorites with a grouped sticky-section view
-  (En cours / Pas commencé / À jour / Terminé / Arrêtée for series, Vu / Pas vu
-  for films).
-- **Friends** — link accounts by email to view a friend's library and profile
-  read-only.
-- **Custom lists** — group shows/movies into your own lists.
-- **TV Time import** — import your watch history from a TV Time GDPR data export.
-- Season/episode rewatch tracking, gap-detection prompts, watch providers, cast
-  and recommendations on every detail page.
+**Séries and Films**
+- What to watch next, what is coming up, and what you have left aside.
+- Tick an episode, a season or a whole series. Tick one ahead of where you were
+  and the app offers to tick the earlier ones too.
+- Follow a rewatch episode by episode, from the start or from a later season,
+  without touching your normal progress.
 
-## Tech stack
+**Explorer**
+- Search, trending and popular titles, and full lists to browse.
+- Each title page has where to watch it, the cast, photos and recommendations.
 
-- [Flutter](https://flutter.dev/) (web target)
-- [Firebase](https://firebase.google.com/) — Google sign-in auth + Cloud Firestore
-- [TMDB API](https://www.themoviedb.org/documentation/api) — show/movie metadata
-- Deployed to GitHub Pages via GitHub Actions on every push to `main`
+**Profile**
+- Screen time, episodes and films watched, favourites, custom lists.
+- The cover photo is the last title you watched.
+- "Surprise me tonight" picks something from your library.
+- Friends: add someone by email to see their profile and compare libraries.
+- The yearly recap, told as a short film with sound. It is available from
+  26 December to 31 January and opens by itself once.
 
-## Development
+**All year round**
+- Festive looks around Christmas, New Year, Valentine's Day, Pride, 14 July,
+  Pink October and Halloween. They follow the calendar, or you pick one.
+- Light and dark themes, and sound effects you can turn off.
+- Import your series from a TV Time data export, and export the library as a CSV
+  file.
 
-The TMDB key is read via `String.fromEnvironment('TMDB_API_KEY')`, so it is
-baked in at compile time. A build started without it still compiles and
-launches, but every TMDB call comes back 401 — empty Explorer rows, no search
-results, no posters, and nothing at runtime explaining why. Use the build
-script rather than calling `flutter build` directly:
+**Only on Android**
+- A reminder at 7 pm the evening before a new episode, for the shows whose bell
+  is on.
+- A home screen widget with the series in progress and the films to watch.
 
-```
-cp dart_define.example.json dart_define.json   # then paste your TMDB v3 key
+## Run it on your computer
+
+You need [Flutter](https://flutter.dev/) 3.38.5 (the version the builds use) and
+a TMDB v3 API key.
+
+```powershell
+cp dart_define.example.json dart_define.json   # then paste your TMDB key in it
 flutter pub get
 
 ./scripts/build.ps1 -Target run                # run on a connected device
-./scripts/build.ps1 -Target apk -Install       # release APK, installed via adb
-./scripts/build.ps1 -Target web                # release web bundle
+./scripts/build.ps1 -Target apk -Install       # release APK, installed with adb
+./scripts/build.ps1 -Target web                # release site, in build/web
 ```
 
-`dart_define.json` is gitignored. CI passes the same key from the
-`TMDB_API_KEY` repo secret, so deploys need no local setup.
+Use the script rather than `flutter build`. The TMDB key is baked in when the
+app is compiled, and a build made without it opens normally but shows no
+posters, no search results and an empty Explorer, with no error message.
+`dart_define.json` is ignored by git.
 
-A Firebase project (`lib/firebase_options.dart`) is also required.
+An APK built this way is signed with your computer's debug key, so Android
+refuses to install it over one from the releases. Uninstall that one first. The
+library is safe in Firebase, but the app's settings go back to their defaults.
+
+Before pushing:
+
+```
+flutter analyze
+flutter test
+```
+
+## Going further
+
+| Document | What is in it |
+| --- | --- |
+| [docs/architecture.md](docs/architecture.md) | How the code is organised, what is stored in Firestore, how the app starts and works offline |
+| [docs/releasing.md](docs/releasing.md) | Branches, automatic checks, publishing the site and the APK, signing, and what to check when sign-in fails |
+| [docs/look-and-sound.md](docs/look-and-sound.md) | Logo, opening screen, festive looks, sounds and the recap, and how to change them |
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. The
+Inter typeface is under the SIL Open Font License
+([assets/fonts/OFL-Inter.txt](assets/fonts/OFL-Inter.txt)). The sounds and the
+logo are generated by the scripts in `tool/`.
