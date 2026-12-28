@@ -28,12 +28,68 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="alternate icon" type="image/png" href="favicon.png">
 
   <title>Showtime</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <!-- The opening screen while the app downloads. lib/widgets/launch_intro.dart
+       takes over from it, with the logo in the same place. -->
+  <style>
+    html, body { height: 100%; margin: 0; background: #0D0D0D; }
+    #intro { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #0D0D0D; }
+    #intro svg { width: 168px; height: 168px; }
+    #intro path { fill: none; stroke-dasharray: 1; animation: trace .8s cubic-bezier(.65, 0, .35, 1) both; }
+    #intro.traced svg { animation: breathe 1.9s ease-in-out infinite; }
+    @keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes breathe { 50% { transform: scale(1.025); } }
+    @media (prefers-reduced-motion: reduce) { #intro path, #intro svg { animation: none !important; } }
+  </style>
+  <div id="intro" role="img" aria-label="Showtime"></div>
+  <script>
+    (() => {
+      // Same dates and colours as lib/ambiance/ambiance.dart (a test checks).
+      const periods = [
+        ['newYear', 1227, 102], ['valentine', 210, 214], ['pride', 601, 630], ['bastilleDay', 713, 714],
+        ['pinkOctober', 1001, 1023], ['halloween', 1024, 1101], ['christmas', 1201, 1226],
+      ];
+      const rays = {
+        none: ['#FFF3CF', '#F6C945', '#FF8A2B'],
+        newYear: ['#FFFFFF', '#FFD45C', '#6BE0FF'],
+        valentine: ['#FFC9D3', '#FF9DB0', '#FF4D72'],
+        pride: ['#E8413C', '#FF9A2E', '#FFE04A', '#3DB55B', '#3F74F0', '#9A4DD6'],
+        bastilleDay: ['#4D7DFF', '#FFFFFF', '#FF4D55'],
+        pinkOctober: ['#FF6FAE', '#FFB3D3', '#FFFFFF'],
+        halloween: ['#A86BFF', '#FF8F26', '#FFD88A'],
+        christmas: ['#FF5A52', '#FFFFFF', '#3DB55B'],
+      };
+      const now = new Date(), day = (now.getMonth() + 1) * 100 + now.getDate();
+      let look = (periods.find(([, from, to]) => from <= to ? day >= from && day <= to : day >= from || day <= to) || ['none'])[0];
+      try {
+        // The one picked in the settings.
+        const picked = JSON.parse(localStorage.getItem('flutter.settings_ambiance'));
+        if (rays[picked]) look = picked;
+      } catch (_) {}
+
+      const colors = rays[look], n = colors.length, many = n > 3, radius = many ? 16 : 15;
+      const at = (cy, r, degrees) => `${50 + r * Math.cos(degrees * Math.PI / 180)} ${cy + r * Math.sin(degrees * Math.PI / 180)}`;
+      const intro = document.getElementById('intro');
+      intro.innerHTML = '<svg viewBox="0 0 100 100">' + colors.map((color, i) => {
+        const offset = (i - (n - 1) / 2) * (many ? 4.1 : 7.6), top = radius + offset, bottom = radius - offset;
+        return `<path pathLength="1" stroke="${color}" stroke-width="${many ? 4.3 : 6.4}" style="animation-delay:${.26 * i / (n - 1)}s" d="M${at(50 - radius, top, -30)}A${top} ${top} 0 1 0 50 ${50 + offset}A${bottom} ${bottom} 0 1 1 ${at(50 + radius, bottom, 150)}"/>`;
+      }).join('') + '</svg>';
+      setTimeout(() => intro.classList.add('traced'), 1300);
+      window.addEventListener('flutter-first-frame', () => intro.remove(), { once: true });
+      // Should that event ever go missing, the app must not stay hidden.
+      const check = setInterval(() => {
+        if (!document.querySelector('flutter-view, flt-glass-pane')) return;
+        clearInterval(check);
+        setTimeout(() => intro.remove(), 3000);
+      }, 500);
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
