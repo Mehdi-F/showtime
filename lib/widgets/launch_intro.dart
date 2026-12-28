@@ -59,7 +59,6 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
   bool _skipped = false;
   bool _done = false;
   bool _still = false;
-  bool _alwaysAnimate = false;
   double _drawn = 0;
   double _lastTick = 0;
 
@@ -80,9 +79,7 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
     // ground, the site's own logo) stays until the colours are known.
     final binding = WidgetsBinding.instance..deferFirstFrame();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      ambiance = SettingsProvider.savedAmbiance(prefs);
-      _alwaysAnimate = SettingsProvider.savedAlwaysAnimate(prefs);
+      ambiance = SettingsProvider.savedAmbiance(await SharedPreferences.getInstance());
     } catch (_) {
       // The colours of the date will do.
     } finally {
@@ -145,7 +142,7 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
                 child: Builder(builder: (context) {
                   // Tracing a line moves nothing around, so it stays; the
                   // opening then fades instead of growing.
-                  _still = !_alwaysAnimate && (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+                  _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
                   return CustomPaint(
                     painter: _IntroPainter(
                       time: _time,

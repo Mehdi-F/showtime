@@ -41,7 +41,7 @@
     html, body { height: 100%; margin: 0; background: #0D0D0D; }
     #intro { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #0D0D0D; }
     #intro svg { width: 168px; height: 168px; }
-    #intro path { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; }
+    #intro path { fill: none; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
     #intro.traced svg { animation: breathe 1.9s ease-in-out infinite; }
     @keyframes breathe { 50% { transform: scale(1.025); } }
     @media (prefers-reduced-motion: reduce) { #intro.traced svg { animation: none; } }

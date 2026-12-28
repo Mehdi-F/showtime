@@ -10,7 +10,6 @@ class SettingsProvider extends ChangeNotifier {
   static const _themeModeKey = 'settings_theme_mode';
   static const _languageKey = 'settings_language';
   static const _ambianceKey = 'settings_ambiance';
-  static const _alwaysAnimateKey = 'settings_always_animate';
   static const _soundsKey = 'settings_sounds';
   static const _enableNotificationsKey = 'settings_enable_notifications';
 
@@ -18,14 +17,10 @@ class SettingsProvider extends ChangeNotifier {
   String _language = 'fr'; // 'fr' or 'en'
   bool _enableNotifications = true;
   Ambiance? _ambianceChoice; // null: follows the calendar
-  bool _alwaysAnimate = false;
 
   AppThemeMode get themeMode => _themeMode;
   String get language => _language;
   bool get enableNotifications => _enableNotifications;
-  /// Keeps every animation even when the device asks for fewer, which some
-  /// phones do by themselves to save battery.
-  bool get alwaysAnimate => _alwaysAnimate;
   bool get soundsEnabled => AppSounds.enabled;
 
   /// The one picked in the settings ([Ambiance.none]: turned off), or null to
@@ -44,7 +39,6 @@ class SettingsProvider extends ChangeNotifier {
     _enableNotifications = prefs.getBool(_enableNotificationsKey) ?? true;
     AppSounds.enabled = prefs.getBool(_soundsKey) ?? true;
     _ambianceChoice = _savedChoice(prefs);
-    _alwaysAnimate = savedAlwaysAnimate(prefs);
     notifyListeners();
   }
 
@@ -52,8 +46,6 @@ class SettingsProvider extends ChangeNotifier {
 
   /// For the opening screen, which comes before any provider.
   static Ambiance savedAmbiance(SharedPreferences prefs) => _savedChoice(prefs) ?? ambianceOn(ambianceClock());
-
-  static bool savedAlwaysAnimate(SharedPreferences prefs) => prefs.getBool(_alwaysAnimateKey) ?? false;
 
   // These all notify *before* awaiting SharedPreferences on purpose: the
   // in-memory value is already correct at that point, and persistence is
@@ -83,13 +75,6 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_soundsKey, enabled);
-  }
-
-  Future<void> setAlwaysAnimate(bool always) async {
-    _alwaysAnimate = always;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_alwaysAnimateKey, always);
   }
 
   Future<void> setLanguage(String lang) async {

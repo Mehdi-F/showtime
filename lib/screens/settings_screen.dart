@@ -12,7 +12,6 @@ import '../services/reminder_sync.dart';
 import '../services/tmdb_service.dart';
 import '../sound/app_sounds.dart';
 import '../theme/app_theme.dart';
-import '../widgets/motion_setting.dart';
 import '../l10n/localization_context.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -40,7 +39,6 @@ class SettingsScreen extends StatelessWidget {
             _buildLanguageOption(context),
             // Reminders are Android-only: the web build can't schedule them.
             _buildSoundsOption(context),
-            _buildMotionOption(context),
             if (!kIsWeb) _buildNotificationsOption(context),
           ]),
           _buildSection(context, context.tr('settings.data'), [
@@ -215,23 +213,6 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  /// Only when it changes something: the device asks for fewer animations.
-  Widget _buildMotionOption(BuildContext context) {
-    final settings = context.watch<SettingsProvider>();
-    if (!settings.alwaysAnimate && !MotionSetting.reducedByDevice(context)) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: SwitchListTile(
-        title: Text(context.tr('settings.motion'), style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(context.tr('settings.motionDesc')),
-        value: settings.alwaysAnimate,
-        onChanged: settings.setAlwaysAnimate,
-        activeColor: context.colorAccent,
-        contentPadding: EdgeInsets.zero,
       ),
     );
   }
