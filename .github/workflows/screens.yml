@@ -42,3 +42,38 @@ jobs:
             base64 -w 3000 "$f" | sed 's/^/SHOT-LINE /'
             echo "SHOT-END"
           done
+
+  # The site as it will be served, in a real browser.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.38.5
+          cache: true
+
+      - run: flutter build web --release --base-href /showtime/
+
+      - name: Open the site
+        run: |
+          mkdir -p /tmp/site && cp -r build/web /tmp/site/showtime
+          (cd /tmp/site && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          cp -r tool/web_check /tmp/web_check && cd /tmp/web_check
+          npm install --silent --no-audit --no-fund playwright-core@1.49.1
+          node check.mjs http://localhost:8080/showtime/ /tmp/web_shots
+
+      - name: Print screens
+        if: always()
+        run: |
+          for f in /tmp/web_shots/*.png; do
+            [ -f "$f" ] || continue
+            echo "SHOT-BEGIN $(basename "$f")"
+            base64 -w 3000 "$f" | sed 's/^/SHOT-LINE /'
+            echo "SHOT-END"
+          done
