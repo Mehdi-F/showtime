@@ -52,7 +52,7 @@ class ShowtimeLogoPainter extends CustomPainter {
     final n = colors.length;
     for (var i = 0; i < n; i++) {
       final late = n == 1 ? 0.0 : .25 * i / (n - 1);
-      final k = Curves.easeInOutCubic.transform(((drawn - late) / .75).clamp(0.0, 1.0));
+      final k = _ease(((drawn - late) / .75).clamp(0.0, 1.0));
       if (k == 0) continue;
       var path = _ray(i, n);
       if (k < 1) {
@@ -69,6 +69,9 @@ class ShowtimeLogoPainter extends CustomPainter {
     }
     canvas.restore();
   }
+
+  // Written out, because web/index.html has to do exactly the same.
+  static double _ease(double k) => k < .5 ? 4 * k * k * k : 1 - pow(2 - 2 * k, 3) / 2;
 
   /// Ray [i] of [n]: over the top circle, then under the bottom one. More
   /// than three share the same width.

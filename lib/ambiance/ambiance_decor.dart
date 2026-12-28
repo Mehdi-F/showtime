@@ -510,7 +510,12 @@ class _Burst extends StatefulWidget {
 }
 
 class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+    // Only built when animations are wanted: see playAmbianceBurst.
+    animationBehavior: AnimationBehavior.preserve,
+  )
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed) widget.onDone();
     })

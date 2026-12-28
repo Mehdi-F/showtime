@@ -41,11 +41,10 @@
     html, body { height: 100%; margin: 0; background: #0D0D0D; }
     #intro { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #0D0D0D; }
     #intro svg { width: 168px; height: 168px; }
-    #intro path { fill: none; stroke-dasharray: 1; animation: trace .8s cubic-bezier(.65, 0, .35, 1) both; }
+    #intro path { fill: none; stroke-dasharray: 1; stroke-dashoffset: 1; }
     #intro.traced svg { animation: breathe 1.9s ease-in-out infinite; }
-    @keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
     @keyframes breathe { 50% { transform: scale(1.025); } }
-    @media (prefers-reduced-motion: reduce) { #intro path, #intro svg { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) { #intro.traced svg { animation: none; } }
   </style>
   <div id="intro" role="img" aria-label="Showtime"></div>
   <script>
@@ -78,9 +77,28 @@
       const intro = document.getElementById('intro');
       intro.innerHTML = '<svg viewBox="0 0 100 100">' + colors.map((color, i) => {
         const offset = (i - (n - 1) / 2) * (many ? 4.1 : 7.6), top = radius + offset, bottom = radius - offset;
-        return `<path pathLength="1" stroke="${color}" stroke-width="${many ? 4.3 : 6.4}" style="animation-delay:${.26 * i / (n - 1)}s" d="M${at(50 - radius, top, -30)}A${top} ${top} 0 1 0 50 ${50 + offset}A${bottom} ${bottom} 0 1 1 ${at(50 + radius, bottom, 150)}"/>`;
+        return `<path pathLength="1" stroke="${color}" stroke-width="${many ? 4.3 : 6.4}" d="M${at(50 - radius, top, -30)}A${top} ${top} 0 1 0 50 ${50 + offset}A${bottom} ${bottom} 0 1 1 ${at(50 + radius, bottom, 150)}"/>`;
       }).join('') + '</svg>';
-      setTimeout(() => intro.classList.add('traced'), 1300);
+      // Traced frame by frame rather than in CSS: starting the app freezes the
+      // page for a while, and the tracing must then wait instead of jumping
+      // to its end. The app takes over from wherever it got.
+      const paths = [...intro.querySelectorAll('path')];
+      const ease = (k) => k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+      let drawn = 0, last, taken = false;
+      const trace = (now) => {
+        if (taken) return;
+        drawn = Math.min(1, drawn + Math.min(50, now - (last ?? now)) / 1050);
+        last = now;
+        paths.forEach((path, i) => {
+          const k = ease(Math.min(1, Math.max(0, (drawn - .25 * i / (n - 1)) / .75)));
+          // A dash of no length would still leave a dot.
+          path.style.visibility = k ? 'visible' : 'hidden';
+          path.style.strokeDashoffset = 1 - k;
+        });
+        if (drawn < 1) requestAnimationFrame(trace); else intro.classList.add('traced');
+      };
+      requestAnimationFrame(trace);
+      window.showtimeIntro = { takeOver: () => { taken = true; return drawn; } };
       window.addEventListener('flutter-first-frame', () => intro.remove(), { once: true });
       // Should that event ever go missing, the app must not stay hidden.
       const check = setInterval(() => {

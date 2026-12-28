@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
@@ -10,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../ambiance/ambiance.dart';
 import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
+import '../utils/page_intro.dart';
 import 'showtime_logo.dart';
 
 /// The opening screen: the logo is traced while the app gets ready behind
@@ -22,10 +22,11 @@ class LaunchIntro extends StatefulWidget {
   /// opening screen.
   final Future<Widget> app;
 
-  /// The site's page has already traced the logo while downloading the app.
-  final bool alreadyDrawn;
+  /// Where to pick up the tracing, from 0 to 1: the site's page starts it
+  /// while the app downloads.
+  final double Function() startFrom;
 
-  const LaunchIntro({super.key, required this.app, this.alreadyDrawn = kIsWeb});
+  const LaunchIntro({super.key, required this.app, this.startFrom = takeOverPageIntro});
 
   static Completer<void>? _running;
   static final _firstScreen = ValueNotifier<bool>(false);
@@ -47,6 +48,9 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
   /// Past this, the first screen shows its own loading state instead.
   static const _patience = 2.2;
 
+  /// However slow the device, opens after that.
+  static const _limit = 3.2;
+
   late final Ticker _ticker = createTicker(_tick);
   final _time = ValueNotifier<double>(0);
   Widget? _app;
@@ -55,6 +59,9 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
   bool _skipped = false;
   bool _done = false;
   bool _still = false;
+  bool _alwaysAnimate = false;
+  double _drawn = 0;
+  double _lastTick = 0;
 
   @override
   void initState() {
@@ -73,10 +80,13 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
     // ground, the site's own logo) stays until the colours are known.
     final binding = WidgetsBinding.instance..deferFirstFrame();
     try {
-      ambiance = SettingsProvider.savedAmbiance(await SharedPreferences.getInstance());
+      final prefs = await SharedPreferences.getInstance();
+      ambiance = SettingsProvider.savedAmbiance(prefs);
+      _alwaysAnimate = SettingsProvider.savedAlwaysAnimate(prefs);
     } catch (_) {
       // The colours of the date will do.
     } finally {
+      _drawn = widget.startFrom();
       binding.allowFirstFrame();
     }
     if (!mounted) return;
@@ -99,9 +109,13 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
 
   void _tick(Duration elapsed) {
     final t = elapsed.inMicroseconds / 1e6;
+    // Starting up keeps the device busy: when frames are missed the tracing
+    // waits, rather than jumping ahead to a finished logo.
+    _drawn = min(1, _drawn + min(.05, t - _lastTick) / _trace);
+    _lastTick = t;
     final opened = _openedAt;
     if (opened == null) {
-      final traced = widget.alreadyDrawn || _still || t >= _trace;
+      final traced = _drawn >= 1 || t >= _limit;
       final ready = _app != null && (LaunchIntro._firstScreen.value || t >= _patience);
       if (_app != null && (_skipped || traced && ready)) _openedAt = t;
     } else if (t - opened >= _open) {
@@ -129,13 +143,15 @@ class _LaunchIntroState extends State<LaunchIntro> with SingleTickerProviderStat
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _skipped = true,
                 child: Builder(builder: (context) {
-                  _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+                  // Tracing a line moves nothing around, so it stays; the
+                  // opening then fades instead of growing.
+                  _still = !_alwaysAnimate && (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
                   return CustomPaint(
                     painter: _IntroPainter(
                       time: _time,
                       colors: ambiance?.rays,
                       openedAt: () => _openedAt,
-                      drawn: (t) => widget.alreadyDrawn || _still ? 1 : t / _trace,
+                      drawn: () => _drawn,
                       opening: _open,
                       iris: !_still,
                     ),
@@ -155,7 +171,7 @@ class _IntroPainter extends CustomPainter {
   /// Null until the ambiance is known: only the ground, then.
   final List<Color>? colors;
   final double? Function() openedAt;
-  final double Function(double t) drawn;
+  final double Function() drawn;
   final double opening;
 
   /// Opens in a circle; otherwise (reduced motion) just fades.
@@ -216,7 +232,7 @@ class _IntroPainter extends CustomPainter {
     final side = introLogoSize * scale * (iris ? breath : 1);
     canvas.save();
     canvas.translate(center.dx - side / 2, center.dy - side / 2);
-    ShowtimeLogoPainter(colors: colors, drawn: drawn(t), opacity: opacity).paint(canvas, Size.square(side));
+    ShowtimeLogoPainter(colors: colors, drawn: drawn(), opacity: opacity).paint(canvas, Size.square(side));
     canvas.restore();
   }
 

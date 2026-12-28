@@ -21,6 +21,7 @@ import 'providers/settings_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
 import 'widgets/launch_intro.dart';
+import 'widgets/motion_setting.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,6 +71,7 @@ class ShowtimeApp extends StatelessWidget {
             theme: buildAppTheme(isDark: false, ambiance: settings.ambiance),
             darkTheme: buildAppTheme(isDark: true, ambiance: settings.ambiance),
             themeMode: themeMode,
+            builder: (context, child) => MotionSetting(child: child!),
             home: const AuthGate(),
           );
         },

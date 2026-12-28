@@ -1,44 +1,50 @@
 // Opens the built site in Chrome and photographs its opening screen: the
-// page's own logo, the app taking over, the first screen.
+// page starting the logo, the app carrying on, the first screen.
 //   node tool/web_check/check.mjs <url> <output folder>
 import { chromium } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const [url, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 let failed = false;
-for (const [look, width, height] of [['none', 390, 844], ['halloween', 390, 844], ['pride', 1200, 760]]) {
-  const context = await browser.newContext({ viewport: { width, height } });
+for (const { name, look = 'none', width = 390, height = 844, slow = 1, reducedMotion = 'no-preference', visits = 1 } of [
+  { name: 'normal' },
+  { name: 'lent-en-cache', slow: 6, visits: 2 },
+  { name: 'anim-reduites', reducedMotion: 'reduce' },
+  { name: 'pc-pride', look: 'pride', width: 1200, height: 760 },
+]) {
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion });
   await context.addInitScript((look) => {
     localStorage.setItem('flutter.settings_ambiance', JSON.stringify(look));
     window.marks = {};
-    const start = performance.now(), mark = (name) => { window.marks[name] ??= Math.round(performance.now() - start); };
+    const start = performance.now(), mark = (name, v) => { window.marks[name] ??= v ?? Math.round(performance.now() - start); };
     window.addEventListener('flutter-first-frame', () => mark('firstFrame'));
-    const watch = () => {
-      const intro = document.getElementById('intro');
-      if (intro) mark('introShown');
-      if (!intro && window.marks.introShown !== undefined) return mark('introGone');
-      requestAnimationFrame(watch);
-    };
-    requestAnimationFrame(watch);
+    let intro;
+    Object.defineProperty(window, 'showtimeIntro', { configurable: true, get: () => intro, set: (v) => {
+      intro = { takeOver: () => { const d = v.takeOver(); mark('takenAt'); mark('drawnByPage', +d.toFixed(2)); return d; } };
+    } });
   }, look);
-  const page = await context.newPage(), errors = [];
+  const page = await context.newPage(), errors = [], frames = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  const shot = (n) => page.screenshot({ path: `${out}/web-${look}-${n}.png` });
+  for (let v = 1; v < visits; v++) { await page.goto(url); await page.waitForTimeout(6000); }
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow });
+  cdp.on('Page.screencastFrame', (e) => { frames.push([e.metadata.timestamp * 1000, e.data]); cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); });
+  await cdp.send('Page.startScreencast', { format: 'png', maxWidth: Math.round(width / 2), maxHeight: Math.round(height / 2) });
   await page.goto(url, { waitUntil: 'commit' });
-  await page.waitForSelector('#intro svg');
-  await page.waitForTimeout(450);
-  await shot('1-page');
-  await page.waitForFunction(() => window.marks.introGone !== undefined, null, { timeout: 60000 });
-  for (const n of ['2-relais', '3-ouverture', '4-ouverture', '5-ouverture']) await shot(n);
-  await page.waitForTimeout(3500);
-  await shot('6-ecran');
+  await page.waitForFunction(() => window.marks.firstFrame !== undefined, null, { timeout: 90000 });
+  await page.waitForTimeout(slow > 1 ? 9000 : 5000);
+  await cdp.send('Page.stopScreencast');
   const marks = await page.evaluate(() => window.marks);
-  const sound = await page.evaluate(async () => (await fetch('assets/assets/sounds/check.wav')).status);
-  console.log(`WEB ${look} ${width}px ${JSON.stringify(marks)} sound=${sound} errors=${JSON.stringify(errors.slice(0, 5))}`);
-  if (marks.firstFrame === undefined || sound !== 200) failed = true;
+  // A picture every 120 ms or so of what was really on screen.
+  let kept = 0, lastAt = -1e9;
+  for (const [at, data] of frames) if (at - lastAt >= 120 && kept < 26) {
+    writeFileSync(`${out}/web-${name}-${String(kept++).padStart(2, '0')}-${String(Math.round(at - frames[0][0])).padStart(5, '0')}.png`, Buffer.from(data, 'base64')); lastAt = at;
+  }
+  console.log(`WEB ${name} ${JSON.stringify(marks)} frames=${frames.length} errors=${JSON.stringify(errors.slice(0, 5))}`);
+  if (marks.firstFrame === undefined || marks.drawnByPage === undefined) failed = true;
   await context.close();
 }
 await browser.close();

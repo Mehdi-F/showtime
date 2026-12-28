@@ -159,7 +159,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final app = sampleApp(dark: ambiance != Ambiance.pride, ambiance: ambiance);
-      await tester.pumpWidget(LaunchIntro(app: Future.value(app), alreadyDrawn: false));
+      await tester.pumpWidget(LaunchIntro(app: Future.value(app), startFrom: () => 0));
       await tester.pump();
       var at = 0;
       for (final ms in [600, 1000, 1275, 1425, 1500, 1575]) {

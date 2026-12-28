@@ -37,8 +37,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<void> start(WidgetTester tester, {Future<Widget>? app, bool alreadyDrawn = false}) async {
-    await tester.pumpWidget(LaunchIntro(app: app ?? Future.value(const _FakeApp()), alreadyDrawn: alreadyDrawn));
+  Future<void> start(WidgetTester tester, {Future<Widget>? app, double from = 0}) async {
+    await tester.pumpWidget(LaunchIntro(app: app ?? Future.value(const _FakeApp()), startFrom: () => from));
     await tester.pump();
   }
 
@@ -98,10 +98,42 @@ void main() {
     expect(await covered(tester), isFalse);
   });
 
-  testWidgets('on the site, does not trace the logo a second time', (tester) async {
-    await start(tester, alreadyDrawn: true);
+  double drawn(WidgetTester tester) {
+    final paint = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((c) => c.painter).firstWhere(
+          (p) => '${p.runtimeType}' == '_IntroPainter',
+        );
+    return ((paint as dynamic).drawn as double Function())();
+  }
+
+  testWidgets('on the site, carries on from where the page got', (tester) async {
+    await start(tester, from: .6);
     LaunchIntro.firstScreenReady();
-    await run(tester, 700);
+    expect(drawn(tester), closeTo(.6, .05));
+    await run(tester, 200);
+    expect(drawn(tester), closeTo(.8, .06));
+    await run(tester, 900);
+    expect(await covered(tester), isFalse);
+  });
+
+  testWidgets('waits through a freeze instead of jumping to the end', (tester) async {
+    await start(tester);
+    LaunchIntro.firstScreenReady();
+    await run(tester, 200);
+    final before = drawn(tester);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(drawn(tester), lessThan(before + .06));
+    await run(tester, 1700);
+    expect(await covered(tester), isFalse);
+  });
+
+  testWidgets('is still traced when the device reduces animations', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await start(tester);
+    LaunchIntro.firstScreenReady();
+    await run(tester, 400);
+    expect(drawn(tester), inInclusiveRange(.25, .5));
+    await run(tester, 1500);
     expect(await covered(tester), isFalse);
   });
 
